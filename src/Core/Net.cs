@@ -16,7 +16,7 @@ namespace NowPlay
     internal sealed class Link : IDisposable
     {
         public readonly ConcurrentQueue<byte[]> In = new ConcurrentQueue<byte[]>(); readonly BlockingCollection<byte[]> _out = new BlockingCollection<byte[]>(); readonly TcpClient _c; readonly int _max; public volatile bool Dead; public readonly DateTime Born = DateTime.UtcNow;
-        public int[] Skill = new int[2]; public string Name; public int Hero = -1, Ack = -1, Low = 99, LowT, Starve; public readonly Queue<KeyValuePair<int, Cmd>> Cmds = new Queue<KeyValuePair<int, Cmd>>(); public Cmd Held; public bool Going;
+        public int[] Skill = new int[2], Att; public int Blade; public string Name; public int Hero = -1, Ack = -1, Low = 99, LowT, Starve; public readonly Queue<KeyValuePair<int, Cmd>> Cmds = new Queue<KeyValuePair<int, Cmd>>(); public Cmd Held; public bool Going;
         public Link(TcpClient c, int max) { _c = c; _max = max; c.NoDelay = true; c.ReceiveTimeout = 8000; c.SendTimeout = 5000; Go(Reader, "net-read"); Go(Writer, "net-write"); } static void Go(ThreadStart f, string n) => new Thread(f) { IsBackground = true, Name = n }.Start();
         void Reader() { try { var r = new BinaryReader(_c.GetStream()); while (!Dead) { int n = r.ReadInt32(); if (n <= 0 || n > _max) break; var b = r.ReadBytes(n); if (b.Length < n) break; if (b[0] != 0) In.Enqueue(b); if (In.Count > 4000) break; } } catch (Exception) { } Dead = true; try { _c.Close(); } catch (Exception) { } }
         void Writer() { try { var s = _c.GetStream(); while (!Dead) { byte[] b; if (!_out.TryTake(out b, 1000)) b = new byte[1]; if (b == null || b.Length == 0) break; var f = new byte[b.Length + 4]; BitConverter.GetBytes(b.Length).CopyTo(f, 0); b.CopyTo(f, 4); s.Write(f, 0, f.Length); } } catch (Exception) { } Dead = true; try { _c.Close(); } catch (Exception) { } }
@@ -28,8 +28,8 @@ namespace NowPlay
     internal enum RoomSt { Connecting, Lobby, Play, Closed }
     internal sealed class Room : IDisposable
     {
-        public const int Port = 47823, Ver = 2, Max = 4, Full = 8; enum M : byte { Ping, Hello, Cmds, Ask, Load, No, Lobby, Start, Snap, Back }
-        public readonly bool Host; public volatile RoomSt State = RoomSt.Connecting; public string Error; public string[] Names = new string[0]; public int Diff = 1, You, Round, RealPort, Rule; public string Mode = "multi"; public bool Bots = true; public int[] MySkill = new int[2]; public Game G; public V3 Off;
+        public const int Port = 47823, Ver = 3, Max = 4, Full = 8; enum M : byte { Ping, Hello, Cmds, Ask, Load, No, Lobby, Start, Snap, Back }
+        public readonly bool Host; public volatile RoomSt State = RoomSt.Connecting; public string Error; public string[] Names = new string[0]; public int Diff = 1, You, Round, RealPort, Rule; public string Mode = "multi"; public bool Bots = true; public int[] MySkill = new int[2], MyAtt; public int MyBlade; public Game G; public V3 Off;
         TcpListener _ls; UdpClient _udp; readonly List<Link> _links = new List<Link>(); readonly ConcurrentQueue<Link> _new = new ConcurrentQueue<Link>(); Link _up; volatile bool _stop; readonly string _me; int _seq, _tick; readonly List<KeyValuePair<int, Cmd>> _wait = new List<KeyValuePair<int, Cmd>>(); readonly List<Ev> _cues = new List<Ev>(); Cmd[] _cs = new Cmd[1]; readonly List<KeyValuePair<int, Cmd>> _send = new List<KeyValuePair<int, Cmd>>();
 
         static byte[] Msg(M m, Action<BinaryWriter> f = null) { using (var ms = new MemoryStream()) { var w = new BinaryWriter(ms); w.Write((byte)m); f?.Invoke(w); w.Flush(); return ms.ToArray(); } }
@@ -52,13 +52,17 @@ namespace NowPlay
         public void SetDiff(int d) { if (!Host || State != RoomSt.Lobby) return; Diff = d; Tell(); }
         public void SetMode(string m, int rule, bool bots) { if (!Host || State != RoomSt.Lobby || NowPlay.Mode.Get(m) == null) return; Mode = m; Rule = rule; Bots = bots; Tell(); }
         /// <summary>내 스킬 두 개를 정함 (참가자는 방장에게 알림)</summary>
-        public void SetSkills(int a, int b) { MySkill = new[] { a, b }; if (!Host) _up?.Send(Msg(M.Load, w => { w.Write(a); w.Write(b); })); }
+        public void SetSkills(int a, int b) { MySkill = new[] { a, b }; Gear(); }
+        /// <summary>부착물과 근접 무기</summary>
+        public void SetGear(int[] att, int blade) { MyAtt = att; MyBlade = blade; Gear(); } void Gear() { if (!Host) _up?.Send(Msg(M.Load, Pack)); }
+        void Pack(BinaryWriter w) { w.Write(MySkill[0]); w.Write(MySkill[1]); w.Write((byte)MyBlade); var a = MyAtt ?? new int[0]; w.Write((byte)a.Length); foreach (int x in a) w.Write(x); }
+        static void Unpack(BinaryReader r, Link l) { l.Skill = new[] { r.ReadInt32(), r.ReadInt32() }; l.Blade = r.ReadByte(); var a = new int[r.ReadByte()]; for (int i = 0; i < a.Length; i++) a[i] = r.ReadInt32(); l.Att = a; }
         int BotN(int humans) => NowPlay.Mode.IsVersus(NowPlay.Mode.Get(Mode).Goal) && Bots ? Full - humans : 0;
         static Game Make(string mode, int diff, ulong seed, int humans, int bots, int rule) => new Game(NowPlay.Mode.Get(mode) ?? Def.Multi, diff, seed, null, 0, humans, bots, rule);
         /// <summary>모두 함께 시작 (다시 하기도 같음)</summary>
         public void Start()
         {
-            if (!Host) return; _links.RemoveAll(l => l.Dead); Tell(); ulong seed = (ulong)DateTime.UtcNow.Ticks; int bots = BotN(Names.Length); G = Make(Mode, Diff, seed, Names.Length, bots, Rule); G.Loadout(0, MySkill[0], MySkill[1]); for (int i = 0; i < Names.Length; i++) { G.Heroes[i].Name = Names[i]; G.Heroes[i].Far = i > 0; } int k = 1; foreach (var l in _links.Where(x => x.Name != null)) { l.Hero = k++; G.Loadout(l.Hero, l.Skill[0], l.Skill[1]); l.Ack = -1; l.Cmds.Clear(); l.Held = new Cmd { Yaw = G.Heroes[l.Hero].Yaw }; l.Going = false; l.Low = 99; l.LowT = l.Starve = 0; l.Send(Msg(M.Start, w => { w.Write(seed); w.Write((byte)Diff); w.Write(Mode); w.Write((byte)Rule); w.Write((byte)bots); w.Write((byte)l.Hero); w.Write((byte)Names.Length); foreach (var n in Names) w.Write(n); })); }
+            if (!Host) return; _links.RemoveAll(l => l.Dead); Tell(); ulong seed = (ulong)DateTime.UtcNow.Ticks; int bots = BotN(Names.Length); G = Make(Mode, Diff, seed, Names.Length, bots, Rule); G.Loadout(0, MySkill[0], MySkill[1]); G.SetGear(0, MyAtt, MyBlade); for (int i = 0; i < Names.Length; i++) { G.Heroes[i].Name = Names[i]; G.Heroes[i].Far = i > 0; } int k = 1; foreach (var l in _links.Where(x => x.Name != null)) { l.Hero = k++; G.Loadout(l.Hero, l.Skill[0], l.Skill[1]); G.SetGear(l.Hero, l.Att, l.Blade); l.Ack = -1; l.Cmds.Clear(); l.Held = new Cmd { Yaw = G.Heroes[l.Hero].Yaw }; l.Going = false; l.Low = 99; l.LowT = l.Starve = 0; l.Send(Msg(M.Start, w => { w.Write(seed); w.Write((byte)Diff); w.Write(Mode); w.Write((byte)Rule); w.Write((byte)bots); w.Write((byte)l.Hero); w.Write((byte)Names.Length); foreach (var n in Names) w.Write(n); })); }
             _cs = new Cmd[G.Heroes.Count]; _cues.Clear(); _tick = 0; You = 0; Off = default(V3); State = RoomSt.Play; Round++;
         }
         /// <summary>모두 대기실로</summary>
@@ -77,9 +81,9 @@ namespace NowPlay
             var r = new BinaryReader(new MemoryStream(b)); var m = (M)r.ReadByte(); if (l.Name == null)
             {
                 if (m != M.Hello) throw new InvalidDataException(); string no = r.ReadInt32() != Ver ? "version" : State != RoomSt.Lobby ? "playing" : Names.Length >= Max ? "full" : null; if (no != null) { l.Send(Msg(M.No, w => w.Write(no))); l.Dispose(); return; }
-                l.Name = Clean(r.ReadString()); l.Skill = new[] { r.ReadInt32(), r.ReadInt32() }; Tell(); ch = true; return;
+                l.Name = Clean(r.ReadString()); Unpack(r, l); Tell(); ch = true; return;
             }
-            if (m == M.Load) { l.Skill = new[] { r.ReadInt32(), r.ReadInt32() }; return; } if (m == M.Ask) { int rd = r.ReadInt32(), i = r.ReadInt32(); if (State == RoomSt.Play && rd == Round && i >= 0) G.Ask(l.Hero, i); return; } if (m != M.Cmds) return; int round = r.ReadInt32(); bool ok = State == RoomSt.Play && l.Hero > 0 && round == Round; int n = r.ReadByte();
+            if (m == M.Load) { Unpack(r, l); return; } if (m == M.Ask) { int rd = r.ReadInt32(), i = r.ReadInt32(); if (State == RoomSt.Play && rd == Round && i >= 0) G.Ask(l.Hero, i); return; } if (m != M.Cmds) return; int round = r.ReadInt32(); bool ok = State == RoomSt.Play && l.Hero > 0 && round == Round; int n = r.ReadByte();
             for (int i = 0; i < n; i++) { int q = r.ReadInt32(); var c = new Cmd { Mx = r.ReadDouble(), My = r.ReadDouble(), Yaw = r.ReadDouble(), Pitch = r.ReadDouble(), Held = (B)r.ReadInt32(), Down = (B)r.ReadInt32(), Wheel = r.ReadSByte() }; if (!(Math.Abs(c.Mx) < 100 && Math.Abs(c.My) < 100 && Math.Abs(c.Yaw) < 100 && Math.Abs(c.Pitch) < 1.6)) throw new InvalidDataException(); if (ok && l.Cmds.Count < 600) l.Cmds.Enqueue(new KeyValuePair<int, Cmd>(q, c)); }
             n = r.ReadUInt16(); for (int i = 0; i < n; i++) { var c = new Claim { Id = r.ReadInt32(), Dmg = r.ReadSingle(), Head = r.ReadBoolean(), Knife = r.ReadBoolean(), First = r.ReadBoolean(), D = new V3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()) }; if (ok) G.Accept(l.Hero, c); }
         }
@@ -91,12 +95,12 @@ namespace NowPlay
         }
 
         // ── 참가자 ──
-        public static Room Join(string address, string me, int port = Port, int[] skills = null)
+        public static Room Join(string address, string me, int port = Port, int[] skills = null, int[] att = null, int blade = 0)
         {
-            var r = new Room(false, me); if (skills != null) r.MySkill = skills; string h = (address ?? "").Trim(); int i = h.LastIndexOf(':'), p; if (i > 0 && int.TryParse(h.Substring(i + 1), out p) && p > 0 && p < 65536) { port = p; h = h.Substring(0, i); }
+            var r = new Room(false, me); if (skills != null) r.MySkill = skills; r.MyAtt = att; r.MyBlade = blade; string h = (address ?? "").Trim(); int i = h.LastIndexOf(':'), p; if (i > 0 && int.TryParse(h.Substring(i + 1), out p) && p > 0 && p < 65536) { port = p; h = h.Substring(0, i); }
             new Thread(() =>
             {
-                TcpClient c = null; try { c = new TcpClient(AddressFamily.InterNetwork); var a = c.BeginConnect(h, port, null, null); if (!a.AsyncWaitHandle.WaitOne(6000)) throw new IOException(); c.EndConnect(a); if (r._stop) { c.Close(); return; } var l = new Link(c, 1 << 20); l.Send(Msg(M.Hello, w => { w.Write(Ver); w.Write(r._me); w.Write(r.MySkill[0]); w.Write(r.MySkill[1]); })); r._up = l; }
+                TcpClient c = null; try { c = new TcpClient(AddressFamily.InterNetwork); var a = c.BeginConnect(h, port, null, null); if (!a.AsyncWaitHandle.WaitOne(6000)) throw new IOException(); c.EndConnect(a); if (r._stop) { c.Close(); return; } var l = new Link(c, 1 << 20); l.Send(Msg(M.Hello, w => { w.Write(Ver); w.Write(r._me); r.Pack(w); })); r._up = l; }
                 catch (Exception) { try { c?.Close(); } catch (Exception) { } r.Error = "connect"; r.State = RoomSt.Closed; }
             }) { IsBackground = true, Name = "net-join" }.Start(); return r;
         }

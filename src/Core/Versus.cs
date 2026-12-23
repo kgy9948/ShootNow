@@ -1,4 +1,4 @@
-// 본편에서 가져온 모드: 훈련장 · 데스매치 · 팀 매치(팀 데스매치 · 섬멸전) · 디펜스(VS 언데드)
+// 모드: 훈련장 · 데스매치 · 팀 매치(팀 데스매치 · 섬멸전) · 디펜스(VS 언데드)
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,7 +9,7 @@ namespace NowPlay
     internal sealed class Good { public int Code, Price; public L2 Name, Desc; public Good(int c, int p, string n, string d) { Code = c; Price = p; Name = n; Desc = d; } }
     internal static class Mode
     {
-        /// <summary>데스매치 규칙 (본편의 데스매치 종류)</summary>
+        /// <summary>데스매치 규칙 </summary>
         public static readonly RuleDef[] Rules =
         {
             new RuleDef("일반|Standard", "부활할 때마다 무작위 무기|Random weapon on every respawn"), new RuleDef("스킬|Skill", "일반 규칙 + 내가 고른 스킬 두 개|Standard plus the two skills you chose", true), new RuleDef("증강|Augment", "처치할 때마다 증강을 하나 선택|Choose an augment for every kill", false, true), new RuleDef("슈퍼믹스|Supermix", "스킬과 증강을 모두 사용|Skills and augments together", true, true),
@@ -20,30 +20,32 @@ namespace NowPlay
         public static readonly Stage[] All = { Def.Endless, Def.Multi, Range, Ffa, Team, Rounds, Defense }; public static Stage Get(string id) => All.FirstOrDefault(s => s.Id == id);
         public static bool IsVersus(Goal g) => g == Goal.Ffa || g == Goal.Team || g == Goal.Rounds;
         public static readonly string[] BotNames = { "가람", "나래", "다온", "라온", "마루", "바름", "새론", "아라", "자람", "찬솔", "푸름", "하늘" }, BotNamesE = { "Ash", "Birch", "Cedar", "Dune", "Ember", "Flint", "Gale", "Haze", "Iris", "Jade", "Kite", "Lark" };
-        /// <summary>디펜스 상점 (가격은 본편과 같음)</summary>
+        /// <summary>디펜스 상점</summary>
         public static readonly Good[] Shop =
         {
             new Good(0, 200, "탄약 가득|Full ammo", "모든 무기의 예비 탄약|Reserve ammo for every weapon"), new Good(1, 150, "체력 회복|Heal", "체력 100 회복|Restore 100 health"), new Good(2, 100, "수류탄|Grenade", "수류탄 1개|One grenade"), new Good(3, 500, "방탄복|Body armor", "받는 피해 -12% (3번까지)|Damage taken -12% (up to 3)"), new Good(4, 800, "생명의 심장|Heart of life", "최대 체력 +20|Max health +20"),
-            new Good(10, 450, "Breachor P8", "펌프액션 산탄총|Pump shotgun"), new Good(11, 700, "Karaxa AR-1", "돌격소총|Assault rifle"), new Good(12, 900, "Marksel D14", "지정사수소총|Marksman rifle"), new Good(20, 800, "무작위 스킬|Random skill", "스킬 하나를 무작위로 획득|Learn a random skill"), new Good(21, 1500, "증강|Augment", "증강 셋 가운데 하나를 선택|Choose one of three augments"),
+            new Good(20, 800, "무작위 스킬|Random skill", "스킬 하나를 무작위로 획득|Learn a random skill"), new Good(21, 1500, "증강|Augment", "증강 셋 가운데 하나를 선택|Choose one of three augments"),
         };
     }
 
     internal sealed partial class Game
     {
         public int Rule, KillGoal = 25, Money = 500, Deaths, Winner = -1, RoundN, HitN; public double TimeLeft, RespT, MatchT; public readonly int[] RoundW = new int[3]; public bool Versus => Mode.IsVersus(St.Goal); public bool Respawns => St.Goal == Goal.Ffa || St.Goal == Goal.Team; public bool UseSkills => Versus ? Mode.Rules[Rule].Skill : St.Goal == Goal.Endless || St.Goal == Goal.Defense || St.Goal == Goal.Range; public readonly List<int> Asks = new List<int>(); public double DmgDone, DmgWin; double _dpsT; public double Dps; double _shift;
+        /// <summary>무기고에서 정한 부착물과 근접 무기</summary>
+        public void SetGear(int who, int[] att, int blade) { Use(who); for (int i = 0; i < Arms.N; i++) Att[i] = att != null && i < att.Length ? Arms.Clean(i, att[i]) : 0; Blade = Math.Max(0, Math.Min(blade, Arms.Blades.Length - 1)); if (Rule == 6 && Blade == 0) Blade = 1 + _r.Int(Arms.Blades.Length - 1); for (int i = 0; i < Arms.N; i++) if (Own[i] && Mag[i] > 0) Mag[i] = MagMax(i); Use(Local); }
         /// <summary>처음 스킬 두 개</summary>
         public void Loadout(int who, int a, int b) { Heroes[who].Want = new[] { Skills.Get(a) == null ? 0 : a, Skills.Get(b) == null || a == b ? 0 : b }; if (!UseSkills) return; Use(who); SetSkill(0, Heroes[who].Want[0]); SetSkill(1, Heroes[who].Want[1]); Use(Local); }
         void SetupMode(int humans, int bots, int rule, int goal)
         {
             Rule = Versus ? Math.Max(0, Math.Min(rule, Mode.Rules.Length - 1)) : 0; if (goal > 0) KillGoal = goal; else KillGoal = St.Goal == Goal.Team ? 50 : 25; for (int i = 0; i < Heroes.Count; i++) { Heroes[i].Team = !Versus ? 1 : St.Goal == Goal.Ffa ? i + 10 : i % 2 + 1; if (i < humans) continue; int k = i - humans; Heroes[i].Name = Mode.BotNames[k % 12]; Heroes[i].NameE = Mode.BotNamesE[k % 12]; Use(i); Heroes[i].Brain = new Bot(this, (ulong)(k * 77 + 5) ^ _seed, Diff == 0 ? 0.28 : Diff == 1 ? 0.5 : 0.75); }
-            Use(0); if (St.Goal == Goal.Range) { for (int i = 0; i < 5; i++) Grant(i, true); Cur = 3; P = new V3(0, World.Pos(4), 0); Yaw = 0; } if (!Versus) return; MatchT = St.Goal == Goal.Rounds ? 120 : 480; TimeLeft = MatchT; SetMap(Def.EndlessMaps[_r.Int(Def.EndlessMaps.Length)], true); _shift = 100; for (int i = 0; i < Heroes.Count; i++) { Use(i); if (i >= humans) { var l = Skills.All; Heroes[i].Want = new[] { l[_r.Int(l.Length)].Id, l[_r.Int(l.Length)].Id }; } HeroSpawn(); } Use(0); SyncRivals();
+            Use(0); if (St.Goal == Goal.Range) { for (int i = 0; i < Arms.N; i++) Grant(i, true); Cur = 3; P = new V3(0, World.Pos(4), 0); Yaw = 0; } if (!Versus) return; MatchT = St.Goal == Goal.Rounds ? 120 : 480; TimeLeft = MatchT; SetMap(Def.EndlessMaps[_r.Int(Def.EndlessMaps.Length)], true); _shift = 100; for (int i = 0; i < Heroes.Count; i++) { Use(i); if (i >= humans) { var l = Skills.All; Heroes[i].Want = new[] { l[_r.Int(l.Length)].Id, l[_r.Int(l.Length)].Id }; } HeroSpawn(); } Use(0); SyncRivals();
         }
         /// <summary>대결 모드에서 태어남: 상대에게서 먼 자리, 새 장비</summary>
         void HeroSpawn()
         {
             V3 best = P; double bs = -1e9; for (int n = 0; n < 60; n++) { int i = _r.Int(World.N), j = _r.Int(World.N); double z = W.To[i, j]; if (z <= World.Void || z > 1.6 || W.Warn[i, j] > 0 || Over.ContainsKey(i * 100 + j)) continue; V3 p = new V3(World.Pos(i), World.Pos(j), z); double near = 60, mate = 60; for (int k = 0; k < Heroes.Count; k++) { if (k == _cur || DeadAt(k) || !Placed(k)) continue; double d = (At(k) - p).Len; if (Foe2(_cur, k)) near = Math.Min(near, d); else mate = Math.Min(mate, d); } if (Math.Min(near, mate) < 1.6) continue; double s = Math.Min(near, 26) + _r.D() * 5; if (St.Goal != Goal.Ffa) s += St.Goal == Goal.Rounds || Time < 1 ? (Heroes[_cur].Team == 1 ? -p.Y : p.Y) * 0.8 : -Math.Min(mate, 20) * 0.3; if (s > bs) { bs = s; best = p; } }
             Heroes[_cur].Placed = true; P = Safe = best; V = default(V3); OnGround = true; Dead = false; Air = Hover = DashT = StepUp = 0; Reloading = false; NextGun = -1; Array.Clear(F, 0, F.Length); Yaw = Math.Atan2(-P.X, -P.Y); Pitch = 0; TurnTo = Yaw; Turns++; HurtT = 99; Hp = HpMax; Nades = 1; DashN = DashMax; AnchorOn = false;
-            for (int i = 0; i < 5; i++) Own[i] = false; int g = Rule == 4 || Rule == 7 ? 0 : Rule == 5 ? 4 : Rule == 6 ? 0 : 1 + _r.Int(4); if (g > 0) Grant(g, true); Grant(0, true); Cur = Last = g; if (Rule == 5) { Own[0] = false; Res[4] = 60; } if (Rule == 6) { Mag[0] = Res[0] = 0; Nades = 0; } if (Rule == 7) { Mag[0] = 1; Res[0] = 15; Nades = 0; } SwapT = 0.3; FireT = 0; if (Mode.Rules[Rule].Skill) for (int s = 0; s < 2; s++) { if (Sk[s] == 0) SetSkill(s, Heroes[_cur].Want[s]); } FullMags(); Fresh(); Buff(Fx.Inv, 1.5); Cue("spawnme", P);
+            for (int i = 0; i < Arms.N; i++) Own[i] = false; Func<int, int> any = c => { var l = Arms.InCat(c); return l[_r.Int(l.Length)]; }; bool ai = Heroes[_cur].Brain != null; int g = Rule == 4 ? any(0) : Rule == 7 || Rule == 6 ? 0 : Rule == 5 ? any(5) : any(new[] { 1, 1, 2, 2, 3, 3, 3, 4, 5, 6 }[_r.Int(10)]), g2 = Rule == 7 || Rule == 6 || Rule == 4 ? 0 : any(0); if (ai) { Array.Clear(Att, 0, Att.Length); Att[g] = Arms.Random(g, _r, 0.45, 0.2); Blade = _r.Int(Arms.Blades.Length); } else if (Rule == 6 && Heroes[_cur].RandomBlade) Blade = 1 + _r.Int(Arms.Blades.Length - 1); if (Rule != 5) Grant(g2, true); Grant(g, true); Cur = Last = g; OutM = Rule == 6; ComboN = BurstN = MomN = 0; SpinK = MeleeT = 0; if (Rule == 5) Res[g] *= 2; if (Rule == 6) { Mag[0] = Res[0] = 0; Nades = 0; } if (Rule == 7) { Mag[0] = 1; Res[0] = 15; Nades = 0; } SwapT = 0.3; FireT = 0; if (Mode.Rules[Rule].Skill) for (int s = 0; s < 2; s++) { if (Sk[s] == 0) SetSkill(s, Heroes[_cur].Want[s]); } FullMags(); Fresh(); Buff(Fx.Inv, 1.5); Cue("spawnme", P);
         }
         bool Placed(int k) => Heroes[k].Placed;
         /// <summary>대결 모드에서 쓰러짐</summary>
@@ -76,8 +78,8 @@ namespace NowPlay
         bool _bossQ; public Unit Boss => Foes.Find(u => u.Boss);
         public void Buy(int code)
         {
-            if (Remote) { Asks.Add(100 + code); return; } if (St.Goal != Goal.Defense || Dead) return; int price; if (code >= 1000) { var k = Skills.Get(code - 1000); if (k == null) return; price = 1200; } else { var g = Mode.Shop.FirstOrDefault(x => x.Code == code); if (g == null) return; price = g.Price; } if (Money < price || code == 3 && VestN >= 3 || code == 1 && Hp >= HpMax || code == 21 && Offer != null || code >= 10 && code <= 12 && Own[code - 8]) { Cue("empty"); return; } Money -= price; Cue("aug");
-            switch (code) { case 0: FullAmmo(); break; case 1: Heal(100); break; case 2: Nades = Math.Min(9, Nades + 1); break; case 3: VestN++; break; case 4: HpPlus += 20; Recalc(); break; case 10: case 11: case 12: Grant(code - 8, true); NextGun = code - 8; SwapT = 0.36; break; case 20: { var l = Skills.All.Where(s => s.Id != Sk[0] && s.Id != Sk[1]).ToList(); Learn(l[_r.Int(l.Count)].Id); break; } case 21: Offer = Deal(); break; default: Learn(code - 1000); break; }
+            if (Remote) { Asks.Add(100 + code); return; } if (St.Goal != Goal.Defense || Dead) return; int price; if (code >= 1000) { var k = Skills.Get(code - 1000); if (k == null) return; price = 1200; } else if (code >= 700) { if (code - 700 >= Arms.Blades.Length) return; price = 400; } else if (code >= 500) { if (code - 500 >= Arms.N) return; price = Math.Max(100, Def.Guns[code - 500].Price); } else { var g = Mode.Shop.FirstOrDefault(x => x.Code == code); if (g == null) return; price = g.Price; } if (Money < price || code == 3 && VestN >= 3 || code == 1 && Hp >= HpMax || code == 21 && Offer != null || code >= 500 && code < 700 && Own[code - 500] || code >= 700 && code < 900 && Blade == code - 700) { Cue("empty"); return; } Money -= price; Cue("aug");
+            switch (code) { case 0: FullAmmo(); break; case 1: Heal(100); break; case 2: Nades = Math.Min(9, Nades + 1); break; case 3: VestN++; break; case 4: HpPlus += 20; Recalc(); break; case 20: { var l = Skills.All.Where(s => s.Id != Sk[0] && s.Id != Sk[1]).ToList(); Learn(l[_r.Int(l.Count)].Id); break; } case 21: Offer = Deal(); break; default: if (code >= 1000) Learn(code - 1000); else if (code >= 700) Blade = code - 700; else { Grant(code - 500, true); NextGun = code - 500; OutM = false; SwapT = 0.36; } break; }
         }
         public void ReadyUp() { if (Remote) { Asks.Add(99); return; } Heroes[_cur].Ready = true; }
         bool AllReady { get { foreach (var h in Heroes) if (!h.Gone && !h.Ready && h.Brain == null) return false; return true; } }

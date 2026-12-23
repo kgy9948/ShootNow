@@ -1,4 +1,4 @@
-// 기록 저장 (data\records.json): 챕터별 최고(싱글 스토리) · 싱글 무한 순위 · 멀티 플레이 순위 · 통계 · 버릇(메아리가 따라 함)
+// 기록 저장 (data\records.json): 챕터별 최고(싱글 스토리) · 싱글 무한 순위 · 멀티 플레이 순위 · 통계 · 버릇(미라주가 따라 함)
 using System;
 using System.Collections.Generic;
 using System.IO;

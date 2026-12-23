@@ -1,5 +1,23 @@
 # 바뀐 점 · Changelog
 
+## 1.3.0 (2026-12-23)
+- **총 40종**: 권총 · 기관단총 · 산탄총 · 돌격소총 · 경기관총 · 저격 · 특수(유탄 · 로켓 · 레일건 · 화염 · 플라스마 · 석궁)
+- **근접 무기 20종**: 맨주먹 · 너클 · 건틀릿 · 단검 · 장검 · 카타나 · 대검 · 도끼 · 망치 · 창 · 낫 · 채찍 · 전기톱 등. `8` 또는 `T`로 들고 왼쪽 클릭은 약공격, 오른쪽 클릭은 강공격
+- **무기고**: 총마다 부착물 6칸(개머리판 · 총구 · 조준경 · 손잡이 · 탄창 · 퍼크)과 퍼크 19종. 모든 모드에 적용됩니다
+- **증강 180종**: 새 무기에 맞춘 증강을 더하고 일부 수치를 조절했습니다
+- **장전 · 사격 · 근접 동작을 새로 만들었습니다.** 탄창을 빼고 끼우기, 한 발씩 넣기, 펌프 · 레버 · 노리쇠 당기기에 맞춰 두 손이 움직이고, 투척과 스킬에도 손동작이 있습니다
+- **새 세계관**: 하늘 도시 테세라, 수호기, 그리고 미라주. 다섯 챕터의 이야기를 새로 썼습니다
+- 무기 키가 바뀌었습니다: 5 경기관총 · 6 저격 · 7 특수 · 8 근접. 멀티 플레이는 1.2.0과 함께 할 수 없습니다
+
+---
+- **40 guns** in seven classes, including launchers, a railgun, a flamethrower and a crossbow
+- **20 melee weapons**, from bare fists to a chainsaw. Hold one with `8` or `T`; left click is a light attack, right click a heavy one
+- **Armory**: six attachment slots per gun and 19 perks, used in every mode
+- **180 augments**, with new ones for the new weapons and some values adjusted
+- **New reload, firing and melee animations**: both hands now work the magazine, shells, pump, lever and bolt, and grenades and skills have hand motions
+- **A new world**: the sky city of Tessera, its wardens and MIRAGE, with all five chapters rewritten
+- Weapon keys changed: 5 LMGs, 6 snipers, 7 special, 8 melee. Multiplayer is not compatible with 1.2.0
+
 ## 1.2.0 (2026-12-23)
 - **메인 화면을 완전히 새로 만들었습니다.** 모드마다 카드가 있고 방향키 · 게임패드 · 마우스로 고릅니다
 - **데스매치**(8명 난투, 규칙 8가지), **팀 매치**(팀 데스매치 · 섬멸전), **디펜스**(50웨이브 · 보스 · 상점), **훈련장**

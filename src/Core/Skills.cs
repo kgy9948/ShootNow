@@ -1,4 +1,4 @@
-// 본편 There Is No Player 의 스킬 (gen/dp_skills.py · skills_v*.py). 번호 · 횟수 · 재사용 · 처치 수는 본편 그대로, 1칸 = 1m, 피해 · 체력은 × 5.
+// 스킬 표
 using System;
 using System.Collections.Generic;
 using System.Linq;
