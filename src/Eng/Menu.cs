@@ -15,12 +15,14 @@ namespace NowPlay
         public void Go(string p) { _back.Push(new KeyValuePair<string, string>(Page, Sel)); Page = p; Sel = null; H0.Snd("ok"); } public void Set(string p) { _back.Clear(); Page = p; Sel = null; Bind = -1; PageT = 0; }
         /// <summary>앞 화면들을 돌아갈 곳으로 쌓고 마지막 화면을 엶</summary>
         public void Stack(params string[] p) { Set(p[p.Length - 1]); for (int i = 0; i < p.Length - 1; i++) _back.Push(new KeyValuePair<string, string>(p[i], null)); }
-        public void Esc() { if (Bind >= 0) { Bind = -1; return; } if (Page == "play") { H0.Pause(); return; } if (Page == "pause") { H0.Resume(); return; } if (Page == "wizard") { if (Wizard > 0) { Wizard--; Sel = null; } return; } if (_back.Count > 0) { var b = _back.Pop(); Page = b.Key; Sel = b.Value; H0.Snd("back"); } }
+        /// <summary>화면이 뒤로 가기를 직접 처리하면 true</summary>
+        protected virtual bool OnEsc() => false; public void Esc() { if (Bind >= 0) { Bind = -1; return; } if (OnEsc()) return; if (Page == "play") { H0.Pause(); return; } if (Page == "pause") { H0.Resume(); return; } if (Page == "wizard") { if (Wizard > 0) { Wizard--; Sel = null; } return; } if (_back.Count > 0) { var b = _back.Pop(); Page = b.Key; Sel = b.Value; H0.Snd("back"); } }
         /// <summary>좌우로 나란한 카드가 있는 화면은 true (좌우 키로 옮김)</summary>
-        protected virtual bool Row => false;
+        protected virtual bool Row => false; /// <summary>칸이 가로세로로 놓인 화면은 true (방향 쪽에서 가장 가까운 칸으로)</summary>
+        protected virtual bool Grid => false;
         public void Nav(int dx, int dy)
         {
-            if (Prev.Count == 0) return; int i = Prev.FindIndex(x => x.Id == Sel); if (Row && dx != 0) { dy = dx; dx = 0; }
+            if (Prev.Count == 0) return; int i = Prev.FindIndex(x => x.Id == Sel); if (Grid && i >= 0) { var c = Prev[i]; float cx = c.X + c.W / 2, cy = c.Y + c.H / 2; Item b = null; float bd = 1e9f; foreach (var o in Prev) { if (o == c) continue; float ox = Math.Max(o.X, Math.Min(cx, o.X + o.W)) - cx, oy = Math.Max(o.Y, Math.Min(cy, o.Y + o.H)) - cy, gx = dx > 0 ? o.X - (c.X + c.W) : c.X - (o.X + o.W), gy = dy > 0 ? o.Y - (c.Y + c.H) : c.Y - (o.Y + o.H); if (dx != 0 && gx < -2 || dy != 0 && gy < -2) continue; float d = dx != 0 ? gx + Math.Abs(oy) * 3 : gy + Math.Abs(ox) * 3; if (d < bd) { bd = d; b = o; } } if (b != null) { Sel = b.Id; H0.Snd("move"); } return; } if (Row && dx != 0) { dy = dx; dx = 0; }
             if (dy != 0) { i = i < 0 ? 0 : (i + dy + Prev.Count) % Prev.Count; Sel = Prev[i].Id; H0.Snd("move"); return; } if (i >= 0) { var it = Prev[i]; if (dx < 0) { if (it.Left != null) { it.Left(); H0.Snd("move"); } } else if (it.Right != null) { it.Right(); H0.Snd("move"); } }
         }
         public void Wheel(double d) { }

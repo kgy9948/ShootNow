@@ -36,6 +36,8 @@ namespace NowPlay
         }
         /// <summary>칸 하나를 아래로 떨어뜨림 (자기장)</summary>
         public void Fall(int i, int j) { if (To[i, j] <= Void) return; if (!Moving) { _t = 0; _end = 0; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) { _from[a, b] = Z[a, b]; _at[a, b] = 0; } } To[i, j] = Void; _from[i, j] = Z[i, j]; _at[i, j] = _t; _end = Math.Max(_end, _t + 0.95); }
+        /// <summary>칸 하나의 높이를 바꿈 (스킬로 세우는 벽)</summary>
+        public void Raise(int i, int j, double z) { if (!In(i, j)) return; if (!Moving) { _t = 0; _end = 0; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) { _from[a, b] = Z[a, b]; _at[a, b] = 0; } } To[i, j] = z; _from[i, j] = Z[i, j]; _at[i, j] = _t - 0.55; _end = Math.Max(_end, _t + 0.36); }
         public void Tick(double dt)
         {
             if (!Moving) return; _t += dt; Version++; for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { if (Z[i, j] == To[i, j]) continue; double k = Mth.Clamp((_t - _at[i, j]) / 0.9, 0, 1); double a = _from[i, j], b = To[i, j]; if (b <= Void) Z[i, j] = k >= 1 ? Void : a - 26 * k * k; else if (a <= Void) { double s = -14; Z[i, j] = k <= 0 ? Void : s + (b - s) * (1 - (1 - k) * (1 - k) * (1 - k)); } else Z[i, j] = a + (b - a) * Mth.Ease(k); if (k >= 1) Z[i, j] = b; }

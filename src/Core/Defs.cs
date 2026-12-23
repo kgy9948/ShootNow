@@ -4,15 +4,14 @@ using System.Collections.Generic;
 
 namespace NowPlay
 {
-    [Flags] internal enum B { Fwd = 1, Back = 2, Left = 4, Right = 8, Jump = 16, Dash = 32, Fire = 64, Aim = 128, Reload = 256, Melee = 512, Nade = 1024, Next = 2048, W1 = 4096, W2 = 8192, W3 = 16384, W4 = 32768, W5 = 65536 }
+    [Flags] internal enum B { Fwd = 1, Back = 2, Left = 4, Right = 8, Jump = 16, Dash = 32, Fire = 64, Aim = 128, Reload = 256, Melee = 512, Nade = 1024, Next = 2048, W1 = 4096, W2 = 8192, W3 = 16384, W4 = 32768, W5 = 65536, Sk1 = 131072, Sk2 = 262144, A1 = 524288, A2 = 1048576, A3 = 2097152 }
     internal struct Cmd { public double Mx, My, Yaw, Pitch; public B Held, Down; public int Wheel; }
     internal struct L2 { public string Ko, En; public L2(string k, string e) { Ko = k; En = e; } public string Get(bool en) => en ? En : Ko; public static implicit operator L2(string s) { int i = s.IndexOf('|'); return i < 0 ? new L2(s, s) : new L2(s.Substring(0, i), s.Substring(i + 1)); } }
 
     internal sealed class Gun { public string Name; public L2 Type; public double Dmg, Head = 2, Rpm, Reload, Hip, Aim, Kick, Fall0, Fall1, Zoom = 1.25, Move = 1; public int Mag, Pellets = 1, Give, Max; public bool Auto, Shells; }
-    internal enum Foe { Target, Runner, Gunner, Shield, Drone, Sniper, Echo }
+    internal enum Foe { Target, Runner, Gunner, Shield, Drone, Sniper, Echo, Rival }
     internal sealed class FoeDef { public L2 Name; public double Hp, Speed, R = 0.38, H = 1.8; public int Score; public uint Color; }
-    internal sealed class Aug { public string Id; public L2 Name, Desc; public int Max; public Aug(string id, L2 n, L2 d, int max) { Id = id; Name = n; Desc = d; Max = max; } }
-    internal enum Goal { Lesson, Clear, Zone, Nodes, Boss, Endless }
+    internal enum Goal { Lesson, Clear, Zone, Nodes, Boss, Endless, Range, Ffa, Team, Rounds, Defense }
     internal sealed class Wave { public string Map, Foes; public L2 Say; public Wave(string m, string f, string s = "") { Map = m; Foes = f; Say = s; } }
     internal sealed class Stage { public string Id; public L2 Title, Sub, Brief, After; public Goal Goal; public Wave[] Waves; public int[] Guns; public int Look; public double Par; }
 
@@ -30,14 +29,7 @@ namespace NowPlay
         public static readonly FoeDef[] Foes =
         {
             new FoeDef { Name = "표적|Target", Hp = 20, Score = 10, Color = 0xFFC24A }, new FoeDef { Name = "추격 봇|Runner", Hp = 46, Speed = 6.4, Score = 80, Color = 0xFF5A4D }, new FoeDef { Name = "사격 봇|Gunner", Hp = 78, Speed = 3.7, Score = 100, Color = 0xFF8A3A }, new FoeDef { Name = "방패 봇|Shield", Hp = 120, Speed = 2.5, R = 0.46, Score = 160, Color = 0x9A7BFF },
-            new FoeDef { Name = "드론|Drone", Hp = 42, Speed = 5.2, R = 0.42, H = 0.7, Score = 120, Color = 0xFF4FA0 }, new FoeDef { Name = "저격 봇|Sniper", Hp = 64, Speed = 2.6, Score = 180, Color = 0xFFD23A }, new FoeDef { Name = "메아리|ECHO", Hp = 1500, Speed = 5.6, R = 0.4, Score = 3000, Color = 0x4FF0DE },
-        };
-        public static readonly Aug[] Augs =
-        {
-            new Aug("mag", "확장 탄창|Extended mags", "모든 무기의 탄창 용량 +30%|All magazines +30%", 2), new Aug("hands", "빠른 손놀림|Quick hands", "재장전 시간 25% 감소|Reload time -25%", 2), new Aug("light", "경량화|Lightweight", "이동 속도 +10%|Move 10% faster", 2), new Aug("jump", "점프 부츠|Spring boots", "공중에서 한 번 더 점프|Jump once more in mid-air", 1),
-            new Aug("ap", "철갑탄|Armor piercing", "모든 총기 피해량 +15%|Gun damage +15%", 3), new Aug("hp", "체력 단련|Conditioning", "최대 체력 +30|Max health +30", 3), new Aug("refill", "탄약 회수|Ammo recovery", "적을 처치하면 탄창에 6발 충전|Kills load 6 rounds", 1), new Aug("rush", "속전속결|Blitz", "적을 처치하면 3초 동안 이동 속도 +30%|Kills give +30% move speed for 3 s", 1),
-            new Aug("pierce", "관통탄|Piercing rounds", "총알이 적을 한 명 더 관통|Bullets pass through one more bot", 2), new Aug("dash", "대시 부츠|Dash boots", "대시 충전 횟수 +1|Store one more dash", 2), new Aug("nade", "폭발물 보급|Explosives", "웨이브마다 수류탄 +2, 폭발 범위 +25%|+2 grenades each wave, 25% wider blast", 2), new Aug("drain", "생명 흡수|Leech", "적을 처치하면 체력 +8 회복|Kills restore 8 health", 2),
-            new Aug("head", "정밀 조준|Precision", "헤드샷 피해량 +40%|Headshot damage +40%", 2), new Aug("arc", "전격탄|Shock rounds", "적을 처치하면 주변 4m의 적에게 피해 35|Kills shock bots within 4 m for 35", 2), new Aug("guard", "응급 붕대|Second chance", "웨이브마다 한 번, 치명적인 피해를 받아도 생존|Survive one fatal hit each wave", 1),
+            new FoeDef { Name = "드론|Drone", Hp = 42, Speed = 5.2, R = 0.42, H = 0.7, Score = 120, Color = 0xFF4FA0 }, new FoeDef { Name = "저격 봇|Sniper", Hp = 64, Speed = 2.6, Score = 180, Color = 0xFFD23A }, new FoeDef { Name = "메아리|ECHO", Hp = 1500, Speed = 5.6, R = 0.4, Score = 3000, Color = 0x4FF0DE }, new FoeDef { Name = "상대|Rival", Hp = 100, Speed = 6, R = 0.38, Score = 100, Color = 0xFF5A4D },
         };
         // ── 전장 모양 (칸 30 × 30, 한 칸 2m) ──
         public static readonly Dictionary<string, string> Maps = new Dictionary<string, string>

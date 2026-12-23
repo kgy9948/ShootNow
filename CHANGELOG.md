@@ -1,5 +1,19 @@
 # 바뀐 점 · Changelog
 
+## 1.2.0 (2026-12-23)
+- **메인 화면을 완전히 새로 만들었습니다.** 모드마다 카드가 있고 방향키 · 게임패드 · 마우스로 고릅니다
+- **데스매치**(8명 난투, 규칙 8가지), **팀 매치**(팀 데스매치 · 섬멸전), **디펜스**(50웨이브 · 보스 · 상점), **훈련장**
+- 본편 There Is No Player의 **스킬 92종**과 **증강 144종**. 싱글 무한의 증강도 본편 방식(실버 · 골드 · 다이아몬드 · 에메랄드)으로 바뀌었습니다
+- 멀티 플레이에서 협동 웨이브 · 디펜스 · 데스매치 · 팀 데스매치 · 섬멸전을 고를 수 있습니다. 1.1.0과는 함께 할 수 없습니다
+- 수류탄의 보조 키가 Q에서 휠 클릭으로 바뀌었습니다 (Q · F는 스킬)
+
+---
+- **A brand-new main screen** with a card for every mode
+- **Deathmatch** (eight fighters, eight rule sets), **Team Match** (Team Deathmatch and Annihilation), **Defense** (50 waves, bosses and a shop) and a **Training Range**
+- **92 skills and 144 augments** from There Is No Player; Endless now uses its silver, gold, diamond and emerald augments
+- Multiplayer rooms can play co-op waves, defense, deathmatch, team deathmatch or annihilation. Not compatible with 1.1.0
+- The second grenade key moved from Q to the middle mouse button (Q and F are skills)
+
 ## 1.1.0 (2026-12-23) — ShootNow
 - **이름이 TinpNow에서 ShootNow로 바뀌었습니다.** 기존 설정과 기록은 처음 실행할 때 자동으로 이어집니다. TinpNow 1.0.0에서는 자동으로 업데이트되지 않으니 ShootNow를 새로 설치한 뒤 TinpNow를 제거하세요
 - **메인 메뉴를 싱글 스토리 · 싱글 무한 · 멀티 플레이로 나눴습니다.** 기록도 모드별로 따로 저장합니다
