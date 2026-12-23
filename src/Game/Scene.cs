@@ -1,4 +1,4 @@
-// 게임 장면 그리기: 전투장 · 봇 · 손에 든 총 · 빛과 조각. 모든 모양은 코드로 만든 것.
+// 게임 장면 그리기: 전장 · 봇 · 손에 든 총 · 빛과 조각. 모든 모양은 코드로 만든 것.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,6 +28,12 @@ namespace NowPlay
         public void Puff(V3 p, int n, double sp, uint c, double size, double life, double g = 9, V3 dir = default(V3)) { if (Calm) n = (n + 1) / 2; for (int i = 0; i < n && _pt.Count < 900; i++) { double l = life * R(0.5, 1.1); _pt.Add(new Pt { P = p, V = Rv() * sp + dir * (sp * R(0.4, 1.3)), L = l, Max = l, S = size * R(0.6, 1.2), C = c, G = g }); } }
         public void Flash(V3 p, double r, uint c, double i, double life) { _fl.Add(new Fl { P = p, R = r, C = c, I = Calm ? i * 0.45 : i, L = life, Max = life }); }
         void Debris(V3 p, uint c, int n, V3 dir, double sp) { for (int i = 0; i < n && _ch.Count < 260; i++) _ch.Add(new Chunk { P = p + Rv() * 0.3, V = Rv() * sp + dir * sp * 0.9 + new V3(0, 0, R(1, 4)), L = R(0.7, 1.5), S = R(0.07, 0.22), A = R(0, 6), B = R(0, 6), Va = R(-9, 9), C = i % 4 == 0 ? c : i % 2 == 0 ? 0xD4DAE4u : 0x4A5262u, Glow = i % 4 == 0 ? 0.7 : 0 }); }
+        V3 _muzO;
+        /// <summary>멀티 플레이: 동료가 낸 효과 (내 손 · 내 화면 흔들림은 건드리지 않음)</summary>
+        public void Other(Ev e, Game g)
+        {
+            switch (e.Name) { case "shot": _muzO = e.P + e.D * 0.6 + new V3(0, 0, -0.25); Flash(_muzO, 7, 0xFFC070, 1.5, 0.06); break; case "trace": if (e.Val < 6) _ln.Add(new Ln { A = _muzO, B = e.P, L = 0.07, Max = 0.07, W = e.I == 4 ? 0.035 : 0.018, C = 0xFFE2A8 }); break; case "hurt": case "land": case "throw": break; default: On(e, g, true); break; }
+        }
         public void On(Ev e, Game g, bool first)
         {
             switch (e.Name)
@@ -55,7 +61,7 @@ namespace NowPlay
         /// <summary>폭발 · 피격으로 화면이 흔들리는 정도</summary>
         public void ShakeCam(Cam c) { if (Shake < 0.01) return; double s = Shake * Shake * 0.05; c.Yaw += Math.Sin(_t * 71) * s; c.Pitch += Math.Sin(_t * 83 + 1) * s; c.Roll += Math.Sin(_t * 59 + 2) * s * 0.8; }
 
-        // ── 전투장 ──
+        // ── 전장 ──
         void Build(World w, int look)
         {
             if (w == _w && _ver == w.Version && look == _look) return; _w = w; _ver = w.Version; _look = look; var t = T0; var b = Ground; b.Clear(); const int N = World.N; Func<int, int, double> z = (i, j) => World.In(i, j) ? w.Z[i, j] : World.Void;
@@ -146,6 +152,7 @@ namespace NowPlay
             T0 = Th[g.St.Look % Th.Length]; Build(g.W, g.St.Look % Th.Length); if (g.W.Warn.Cast<double>().Any(v => v > 0)) _ver = -1; _pEye = pp + new V3(0, 0, Game.EyeH); _x.Begin(c, w, h, shift); Dyn.Clear(); Glass.Clear(); View.Clear(); var b = Dyn;
             _k.Sun = T0.Sun; _k.SunC = T0.SunC; _k.SunI = T0.SunI; _k.AmbU = T0.AmbU; _k.AmbD = T0.AmbD; _k.AmbI = T0.AmbI; _k.Fog = Mix(T0.Lo, T0.Hi, 0.35); _k.FogD = T0.Fog; _k.Range = first ? 56 : 78; _k.SetExt(0, T0.Lo, 1); _k.SetExt(1, T0.Hi, 1); _k.SetExt(2, T0.Accent, 1);
             foreach (var u in g.Foes) Foe1(u, al); if (!first && !g.Dead) { Man(b, pp, g.Yaw, g.Pitch, g.Bob * 0.8, g.Speed01 * 6, 0xF4F6FA, 0x2647C0, 0x7DF5E6, 0.4 + Muzzle, 0, 1, 1, Kick, g.Cur); _x.Light(pp + new V3(0, 0, 1.4), 5, 0x7DF5E6, 0.5); }
+            for (int i = 0; i < g.Heroes.Count; i++) { var m = g.Heroes[i]; if (i == g.Local || m.Gone || m.Dead) continue; V3 q = g.Seen(i); uint tc = Hud.Team[i % 4]; b.Id(); Man(b, q, g.Remote ? m.VisYaw : m.Yaw, Mth.Clamp(g.Remote ? m.VisPitch : m.Pitch, -0.8, 0.8), m.Bob * 0.8, m.V.Flat, 0xF4F6FA, 0x2647C0, tc, 0.6, m.HurtT < 0.15 ? 0.6 : 0, 1, 1, Mth.Clamp(m.KickP * 20, 0, 1), m.Cur); _x.Light(q + new V3(0, 0, 1.4), 4, tc, 0.5); }
             foreach (var s in g.Shots) { V3 p = V3.Lerp(s.Old, s.P, al); double z = Math.Abs(s.Size); _x.Beam(p - s.V.Norm * (0.5 + s.V.Len * 0.012), p, z * 0.8, s.Color, 2.2); _x.Spark(p, z * 3.4, s.Color, 1.8); _x.Light(p, 4, s.Color, 0.9); }
             foreach (var q in g.Bombs) { V3 p = q.P; b.Push().Move(p).Yaw(q.Spin).Pitch(q.Spin * 0.7); b.Col(q.Mine ? 0x3B445Cu : 0x1F3C9Eu, 0.5).Ball(0, 0, 0, 0.11, 10); b.Col(q.Mine ? 0xFF8A4A : 0x4FF0DEu, 0.3, 1).Lathe(0, 0, 0, new[] { 0.112, -0.02, 0.112, 0.02 }, 10); b.Pop(); bool bl = q.T % 0.25 < 0.12; _x.Spark(p, 0.4, q.Mine ? 0xFF8A4A : 0x4FF0DEu, bl ? 1.6 : 0.5); if (!q.Mine) _x.Flat(new V3(p.X, p.Y, g.W.At(p.X, p.Y) + 0.05), 4.2, 0xFF5040, 0.8); }
             foreach (var d in g.Drops) { uint col = DropC[d.Kind]; double bob = Math.Sin(_t * 3 + d.P.X) * 0.06; if (d.T > 34 && d.T % 0.4 < 0.15) continue; b.Push().Move(d.P + new V3(0, 0, bob)).Yaw(_t * 1.6); b.Col(0x2B3347, 0.5).Box(0, 0, 0, 0.34, 0.24, 0.24, 0.04); b.Col(col, 0.3, 0.9); if (d.Kind == 1) { b.Box(0, 0, 0, 0.07, 0.25, 0.17); b.Box(0, 0, 0, 0.17, 0.25, 0.07); } else if (d.Kind == 0) for (int i = -1; i <= 1; i++) b.Box(i * 0.08, 0, 0, 0.04, 0.25, 0.15); else b.Lathe(0, 0, 0.12, new[] { 0.09, 0, 0.09, 0.03, 0, 0.03 }, 10); b.Pop(); _x.Light(d.P, 2.6, col, 0.8); _x.Spark(d.P, 0.5, col, 0.35); }

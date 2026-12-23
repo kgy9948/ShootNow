@@ -1,6 +1,6 @@
-// 규칙 자동 시험.  TinpNow.Tests.exe           → 모든 시험
-//                  TinpNow.Tests.exe soak <판 수> [난이도,…] [기록,…] → 자동 플레이어로 모든 기록 · 난이도를 끝까지 (균형 · 끼임 찾기)
-//                  TinpNow.Tests.exe map <png>    → 전투장 모양 그림
+// 규칙 자동 시험.  ShootNow.Tests.exe           → 모든 시험
+//                  ShootNow.Tests.exe soak <판 수> [난이도,…] [기록,…] → 자동 플레이어로 모든 기록 · 난이도를 끝까지 (균형 · 끼임 찾기)
+//                  ShootNow.Tests.exe map <png>    → 전투장 모양 그림
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -15,7 +15,7 @@ static class Tests
     static int Main(string[] a)
     {
         System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture; Console.OutputEncoding = System.Text.Encoding.UTF8; if (a.Length > 0 && a[0] == "map") { Map(a[1]); return 0; } if (a.Length > 0 && a[0] == "soak") { try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; Soak(int.Parse(a[1]), a.Length > 2 ? a[2].Split(',').Select(int.Parse).ToArray() : new[] { 0, 1, 2 }, a.Length > 3 ? a[3] : null); } catch (Exception e) { Console.WriteLine((e.InnerException ?? e).StackTrace + e.GetBaseException().Message); } return 0; }
-        var t = new Action[] { Maps, Collide, Rays, Jump, Reach, Same, Guns, Reload, Shell, Head, Shield, Fall, Morph, HurtRules, Augments, Drops, LessonRun, Rankings, EchoCopies };
+        var t = new Action[] { Maps, Collide, Rays, Jump, Reach, Same, Guns, Reload, Shell, Head, Shield, Fall, Morph, HurtRules, Augments, Drops, LessonRun, Rankings, EchoCopies, OldNames, Party, Net, NetRules };
         Parallel.ForEach(t, f => { try { f(); } catch (Exception e) { Check(f.Method.Name, false, e.ToString()); } }); Console.WriteLine(_ok + " ok, " + _fail + " failed"); return _fail == 0 ? 0 : 1;
     }
     static Game New(int st = 1, ulong seed = 1, int diff = 1) => new Game(Def.Stages[st], diff, seed); static void Run(Game g, double s, Cmd c = default(Cmd)) { for (int i = 0; i < s * 120; i++) { g.Step(c); c.Down = 0; if (g.Cues.Count > 400) g.Cues.Clear(); } }
@@ -55,6 +55,52 @@ static class Tests
     static void LessonRun() { var g = New(0); var b = new Bot(g, 1); int max = 0; for (int i = 0; i < 120 * 240 && !g.Won && !g.Lost; i++) { g.Step(b.Next()); g.Cues.Clear(); max = Math.Max(max, g.Lesson); } Check("훈련장을 처음부터 끝까지", g.Won, "단계 " + max + ", 파도 " + g.WaveN + ", " + g.Time.ToString("0") + "초, 남은 봇 " + g.Left + " " + g.P.X.ToString("0.0") + "," + g.P.Y.ToString("0.0") + " " + g.Phase); }
     static void Rankings() { var g = New(1); g.Won = true; g.Time = 100; g.Fired = 10; g.Hit = 9; Check("등급 S", g.Rank == "S", g.Rank); g.Retries = 1; Check("이어 하면 S 는 없음", g.Rank == "A", g.Rank); g.Time = 999; g.Taken = 500; g.Hit = 0; Check("등급 C", g.Rank == "C", g.Rank); }
     static void EchoCopies() { var h = new Habit(); h.Gun[4] = 500; h.Gun[1] = 100; h.Secs = 600; var g = new Game(Def.Stages[4], 1, 3, h, 2); for (int i = 0; i < 120 * 5 && g.Echo == null; i++) g.Step(default(Cmd)); Check("메아리는 가장 많이 쓴 총을 듦", g.Echo != null && g.Echo.Gun == 4, g.Echo?.Gun.ToString()); Run(g, 3); g.Echo.S = St.Move; g.Damage(g.Echo, 600, false, default(V3)); Check("2막으로 넘어가며 잠깐 무적", g.Echo.Phase == 1 && g.Echo.Safe && g.Echo.Gun != 4); g.Hp = 100; for (int i = 0; i < 600; i++) { g.Step(default(Cmd)); g.Hp = 100; } g.Damage(g.Echo, 900, false, default(V3)); for (int i = 0; i < 600; i++) { g.Step(default(Cmd)); g.Hp = 100; } g.Damage(g.Echo, 9000, false, default(V3)); Check("쓰러지면 출구가 열림", g.Ending && g.Echo == null); for (int i = 0; i < 480; i++) g.Step(default(Cmd)); g.P = new V3(0.2, 0, g.W.At(0, 0)); for (int i = 0; i < 60; i++) g.Step(default(Cmd)); Check("빛으로 걸어가면 끝", g.Won); }
+
+    static void OldNames()
+    {
+        string d = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "shootnow-test-" + Guid.NewGuid().ToString("N")), a = System.IO.Path.Combine(d, "TinpNow"), b = System.IO.Path.Combine(d, "ShootNow"); System.IO.Directory.CreateDirectory(a); try
+        {
+            Check("옛 저장 파일이 없으면 아무것도 안 함", OldData.Copy(a, b) == 0 && OldData.Copy(d + "x", b) == 0); System.IO.File.WriteAllText(a + "/settings.json", "{\"diff\":2}"); System.IO.File.WriteAllText(a + "/records.json", "{}"); Check("옛 설정 · 기록을 새 이름으로 복사", OldData.Copy(a, b) == 2 && System.IO.File.ReadAllText(b + "/settings.json") == "{\"diff\":2}" && System.IO.File.Exists(a + "/records.json"));
+            System.IO.File.WriteAllText(b + "/settings.json", "new"); System.IO.File.Delete(b + "/records.json"); Check("새 저장이 있으면 덮어쓰지 않음", OldData.Copy(a, b) == 0 && System.IO.File.ReadAllText(b + "/settings.json") == "new" && !System.IO.File.Exists(b + "/records.json"));
+        }
+        finally { System.IO.Directory.Delete(d, true); }
+    }
+    /// <summary>한 컴퓨터에서 여러 명의 규칙만</summary>
+    static void Party()
+    {
+        var g = new Game(Def.Multi, 1, 5, null, 0, 2); Check("둘이 서로 떨어져 시작", (g.At(0) - g.At(1)).Len > 1.8 && g.Here == 2, (g.At(0) - g.At(1)).Len.ToString("0.0") + "m"); var cs = new Cmd[2]; cs[1].My = 1; V3 p0 = g.At(0), p1 = g.At(1); for (int i = 0; i < 60; i++) g.Step(cs); Check("한 사람만 움직임", (g.At(1) - p1).Flat > 1.5 && (g.At(0) - p0).Flat < 0.01, (g.At(0) - p0).Flat.ToString("0.0") + " / " + (g.At(1) - p1).Flat.ToString("0.0"));
+        g.Use(1); g.Hurt(9999, default(V3)); g.Use(0); Check("한 명이 쓰러져도 계속", !g.Lost && !g.Dead && g.DeadAt(1)); g.Hp = 100; for (int i = 0; i < 120 * 60 && g.Phase != "rest"; i++) { g.Step(cs); g.Hp = 100; foreach (var u in g.Foes.ToArray()) if (u.S != St.Spawn) g.Damage(u, 9999, false, default(V3)); g.Cues.Clear(); } Check("웨이브가 끝나면 다시 일어남", g.Phase == "rest" && !g.DeadAt(1), g.Phase); Check("각자 증강을 받음", g.Offer != null && g.Heroes[1].Offer != null); g.Pick(0); for (int i = 0; i < 600; i++) g.Step(cs); Check("모두 고를 때까지 기다림", g.Phase == "rest"); g.PickFor(1, 1); for (int i = 0; i < 600 && g.Phase == "rest"; i++) g.Step(cs); Check("모두 고르면 다음 웨이브", g.Phase == "fight" && g.WaveN == 1);
+        g.Use(1); g.Hurt(9999, default(V3)); g.Use(0); g.Hurt(9999, default(V3)); Check("모두 쓰러지면 끝", g.Lost); g = new Game(Def.Multi, 1, 5, null, 0, 3); g.Hurt(9999, default(V3)); g.Leave(1); Check("나간 사람은 빼고 계속", !g.Lost); g.Leave(2); Check("남은 사람이 없으면 끝", g.Lost);
+    }
+    static bool Till(Func<bool> f, Action tick, double sec = 5) { var t = System.Diagnostics.Stopwatch.StartNew(); while (!f()) { if (t.Elapsed.TotalSeconds > sec) return false; tick(); System.Threading.Thread.Sleep(2); } return true; }
+    /// <summary>방장과 참가자 둘이 이 컴퓨터 안에서 실제로 통신하며 자동으로 싸움</summary>
+    static void Net()
+    {
+        using (var h = Room.Open("방장", 0, 0, true)) using (var a = Room.Join("127.0.0.1", "둘째", h.RealPort)) using (var b = Room.Join("127.0.0.1:" + h.RealPort, "셋째\n긴이름긴이름긴이름긴이름긴이름"))
+        {
+            var all = new[] { h, a, b }; Action poll = () => { foreach (var r in all) r.Poll(); }; Check("참가자 둘이 대기실에 들어옴", Till(() => a.Names.Length == 3 && b.Names.Length == 3 && h.Names.Length == 3, poll), string.Join(",", a.Names)); Check("이름을 다듬음", h.Names.All(n => n.Length <= 16 && !n.Contains("\n")));
+            using (var f = new Finder(true, h.RealPort)) Check("같은 네트워크 방 찾기", Till(() => f.List.Length == 1, poll) && f.List[0].Count == 3 && f.List[0].Address.EndsWith(":" + h.RealPort)); h.SetDiff(1); Check("난이도가 전해짐", Till(() => a.Diff == 1 && b.Diff == 1, poll)); h.SetDiff(0);
+            h.Start(); Check("함께 시작", Till(() => a.State == RoomSt.Play && b.State == RoomSt.Play, poll) && a.You != b.You); var bots = new[] { new Bot(h.G, 1, 0.9), new Bot(a.G, 2, 0.9), new Bot(b.G, 3, 0.9) }; double off = 0, sum = 0, far = 0; int n = 0, late = 0; var sw = System.Diagnostics.Stopwatch.StartNew(); int lastCue = 0; bool seen = true; int spd = 3;
+            for (int i = 0; i < 120 * 45 && !h.G.Lost; i++)
+            {
+                while (sw.Elapsed.TotalSeconds * 120 * spd < i) System.Threading.Thread.Sleep(1); h.G.Hp = Math.Max(h.G.Hp, 60); for (int k = 1; k < 3; k++) h.G.Heroes[k].Hp = Math.Max(h.G.Heroes[k].Hp, 60); for (int k = 0; k < 3; k++) { var r = all[k]; if (i % 2 == 0) r.Poll(); r.Tick(bots[k].Next()); if (i % 2 == 1) r.Flush(); if (k == 1) lastCue += r.G.Cues.Count(e => e.Name == "kill" || e.Name == "spawn"); r.G.Cues.Clear(); }
+                if (i > 240) { double d = a.Off.Len; off = Math.Max(off, d); sum += d; n++; if (d > 0.05) late++; far = Math.Max(far, (h.G.At(a.You) - a.G.P).Len); seen &= Math.Abs(h.G.Foes.Count - a.G.Foes.Count) < 7; }
+            }
+            Check("세 명 모두 처치함", h.G.KillsOf(0) > 0 && h.G.KillsOf(1) > 0 && h.G.KillsOf(2) > 0, h.G.KillsOf(0) + " / " + h.G.KillsOf(1) + " / " + h.G.KillsOf(2) + ", 웨이브 " + (h.G.WaveN + 1)); Check("참가자가 웨이브 · 점수를 따라감", a.G.WaveN == h.G.WaveN && Math.Abs(a.G.Score - h.G.Score) < 900 && h.G.WaveN >= 1, a.G.Score + " / " + h.G.Score); Check("참가자 화면의 보정이 작음", sum / Math.Max(1, n) < 0.05, "평균 " + (sum / Math.Max(1, n)).ToString("0.000") + "m, 최대 " + off.ToString("0.00") + "m, 5cm 넘음 " + (100.0 * late / Math.Max(1, n)).ToString("0.0") + "%, 방장과 차이 최대 " + far.ToString("0.0") + "m"); Check("참가자에게 소식이 옴", lastCue > 10 && seen, lastCue.ToString());
+            Action run = () => { foreach (var r in all) { r.Poll(); if (r.State != RoomSt.Play) continue; r.Tick(new Cmd { Yaw = 1 }); r.Flush(); r.G.Cues.Clear(); } }; h.G.Hp = 100; h.G.Heroes[1].Hp = 100; h.G.Heroes[2].Hp = 100; Till(() => false, run, 0.5); Check("멈추면 자리가 같아짐", (h.G.At(a.You) - a.G.P).Len < 0.05 && a.G.Mag.SequenceEqual(h.G.Heroes[a.You].Mag), (h.G.At(a.You) - a.G.P).Len.ToString("0.000"));
+            b.Dispose(); Check("나가면 방장이 앎", Till(() => h.G.Heroes[b.You].Gone, run) && !h.G.Lost); h.Lobby(); Check("대기실로 돌아감", Till(() => a.State == RoomSt.Lobby && a.Names.Length == 2, poll)); h.Start(); Check("다시 시작", Till(() => a.State == RoomSt.Play && a.G.Heroes.Count == 2, run)); Till(() => false, run, 0.4); Check("다시 시작한 판도 이어짐", a.G.Time > 0.2 && (h.G.At(1) - a.G.P).Len < 0.1); h.Dispose(); Check("방장이 나가면 참가자가 앎", Till(() => a.State == RoomSt.Closed, () => a.Poll()) && a.Error == "lost", a.Error);
+        }
+    }
+    static void NetRules()
+    {
+        using (var h = Room.Open("방장", 1, 0, true))
+        {
+            var l = Enumerable.Range(0, 4).Select(i => { var r = Room.Join("127.0.0.1", "손님" + i, h.RealPort); Till(() => r.State != RoomSt.Connecting, () => { h.Poll(); r.Poll(); }); return r; }).ToArray(); Check("네 명까지만", h.Names.Length == 4 && l[3].State == RoomSt.Closed && l[3].Error == "full", h.Names.Length + " " + l[3].Error);
+            l[0].Dispose(); Check("대기실에서 나가면 자리가 남", Till(() => h.Names.Length == 3 && l[1].Names.Length == 3, () => { h.Poll(); l[1].Poll(); })); h.Start(); using (var r = Room.Join("127.0.0.1", "늦음", h.RealPort)) Check("시작한 뒤에는 못 들어옴", Till(() => r.State == RoomSt.Closed, () => { h.Poll(); r.Poll(); }) && r.Error == "playing", r.Error); h.Lobby();
+            using (var c = new System.Net.Sockets.TcpClient("127.0.0.1", h.RealPort)) { var s = c.GetStream(); s.Write(new byte[] { 255, 255, 255, 127, 9, 9 }, 0, 6); Till(() => false, h.Poll, 0.3); } using (var c = new System.Net.Sockets.TcpClient("127.0.0.1", h.RealPort)) { var s = c.GetStream(); s.Write(new byte[] { 3, 0, 0, 0, 2, 9, 9 }, 0, 7); Till(() => false, h.Poll, 0.3); } Check("엉뚱한 접속에도 방이 유지됨", h.State == RoomSt.Lobby && h.Names.Length == 3); foreach (var r in l) r.Dispose();
+        }
+        using (var r = Room.Join("127.0.0.1", "x", 1)) Check("방이 없으면 알림", Till(() => r.State == RoomSt.Closed, r.Poll, 8) && r.Error == "connect", r.Error);
+    }
 
     static void Soak(int n, int[] diffs, string only)
     {

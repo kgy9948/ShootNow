@@ -13,6 +13,8 @@ namespace NowPlay
         protected Menu(Host h, Draw2D g) { H0 = h; G = g; } protected static string T(string ko, string en) => Tr.S(ko, en);
 
         public void Go(string p) { _back.Push(new KeyValuePair<string, string>(Page, Sel)); Page = p; Sel = null; H0.Snd("ok"); } public void Set(string p) { _back.Clear(); Page = p; Sel = null; Bind = -1; PageT = 0; }
+        /// <summary>앞 화면들을 돌아갈 곳으로 쌓고 마지막 화면을 엶</summary>
+        public void Stack(params string[] p) { Set(p[p.Length - 1]); for (int i = 0; i < p.Length - 1; i++) _back.Push(new KeyValuePair<string, string>(p[i], null)); }
         public void Esc() { if (Bind >= 0) { Bind = -1; return; } if (Page == "play") { H0.Pause(); return; } if (Page == "pause") { H0.Resume(); return; } if (Page == "wizard") { if (Wizard > 0) { Wizard--; Sel = null; } return; } if (_back.Count > 0) { var b = _back.Pop(); Page = b.Key; Sel = b.Value; H0.Snd("back"); } }
         /// <summary>좌우로 나란한 카드가 있는 화면은 true (좌우 키로 옮김)</summary>
         protected virtual bool Row => false;
@@ -62,36 +64,36 @@ namespace NowPlay
         protected void LangRow() { string la = Kit.Get("lang", "auto"); Choice("lang", T("언어 · Language", "Language · 언어"), la == "auto" ? T("자동 (Windows)", "Auto (Windows)") : la == "ko" ? "한국어" : "English", () => Cycle(Langs, la, -1, H0.SetLang), () => Cycle(Langs, la, 1, H0.SetLang)); }
         protected void Num(string id, string t, string key, double def, double min, double max, double step, string fmt, string sub = null) { double v = Kit.GetNum(key, def); Action<double> set = q => { Kit.Set(key, Math.Round(Mth.Clamp(q, min, max), 3)); H0.Apply(); }; Choice(id, t, v.ToString(fmt, System.Globalization.CultureInfo.InvariantCulture), () => set(v - step), () => set(v + step), sub); }
         protected void Flag(string id, string t, string key, bool def, string sub = null) => Toggle(id, t, Kit.GetBool(key, def), v => { Kit.Set(key, v); H0.Apply(); }, sub);
-        protected void Calm() { Flag("flash", T("번쩍임 줄이기", "Reduce flashing"), "calm.flash", false, T("화면 번쩍임 · 총구 불꽃 · 번짐을 약하게", "Softer flashes, sparks and glow")); Flag("shake", T("흔들림 줄이기", "Reduce shaking"), "calm.shake", false, ShakeNote); } protected virtual string ShakeNote => T("화면이 흔들리지 않게", "Keeps the picture steady");
+        protected void Calm() { Flag("flash", T("화면 번쩍임 줄이기", "Reduce flashing"), "calm.flash", false, T("섬광 · 불꽃 · 빛 번짐 효과를 약하게 표시", "Softer flashes, sparks and glow")); Flag("shake", T("화면 흔들림 줄이기", "Reduce shaking"), "calm.shake", false, ShakeNote); } protected virtual string ShakeNote => T("화면이 흔들리지 않게 고정", "Keeps the picture steady");
         protected abstract void GameTab(); protected abstract void ClearAll(); protected abstract string Site { get; }
         protected void Settings()
         {
             Head(T("설정", "Settings")); Tabs(new[] { "screen", "sound", "game", "etc" }, new[] { T("화면", "Display"), T("소리", "Sound"), T("게임 · 조작", "Game & keys"), T("기타", "Other") }, _setTab, t => _setTab = t);
             switch (_setTab)
             {
-                case "screen": ThemeRow(); LangRow(); Toggle("full", T("전체 화면", "Full screen") + " (F11)", H0.Full, v => H0.SetFull(v)); Flag("vsync", T("수직 동기", "V-Sync"), "vsync", true, T("켜면 고르게, 끄면 입력이 조금 더 빠름", "On: smoothest. Off: slightly faster input")); Num("bright", T("화면 밝기 %", "Brightness %"), "bright", 100, 60, 180, 10, "0"); Calm(); Flag("fps", T("프레임 시간 표시", "Show frame time"), "fps", false); break;
-                case "sound": Vol("sfx", T("효과음", "Effects"), "vol.sfx", 0.8); Vol("mus", T("음악", "Music"), "vol.music", 0.5); Flag("bg", T("창을 벗어나면 소리 끄기", "Mute in background"), "mute.bg", true); if (H0.Snds.Error != null) Para(T("소리 장치 문제: ", "Sound device: ") + H0.Snds.Error, 14, K.Bad); break;
-                case "game": GameTab(); Button("name", T("기록에 쓸 이름: ", "Name for records: ") + H0.PlayerName, () => H0.AskName()); Button("keys", T("키 · 게임패드 바꾸기", "Change keys & gamepad"), () => Go("keys")); break;
-                case "etc": Flag("boot", T("앱을 켤 때 부팅 애니메이션 보기", "Startup animation"), "boot.anim", true); Flag("upd", T("새 버전 자동 확인", "Check for updates"), "update.auto", true, T("받아 두었다가 끝낼 때 설치", "Downloads and installs when you quit")); Button("check", T("지금 새 버전 확인", "Check now"), () => H0.CheckNow()); Button("wiz", T("처음 설정 다시", "Run first setup again"), () => { Wizard = 0; Go("wizard"); }); Button("bug", T("버그 리포트", "Report a bug"), () => H0.Dialog(() => Support.BugReport(H0))); Button("site", T("웹사이트 · 문의", "Website & contact"), () => Kit.Open(Site)); Button("clear", T("기록 모두 지우기", "Erase all records"), () => H0.AskClear(ClearAll)); break;
+                case "screen": ThemeRow(); LangRow(); Toggle("full", T("전체 화면", "Full screen") + " (F11)", H0.Full, v => H0.SetFull(v)); Flag("vsync", T("수직 동기화", "V-Sync"), "vsync", true, T("켜면 화면이 부드럽고, 끄면 입력 반응이 조금 빨라짐", "On: smoothest. Off: slightly faster input")); Num("bright", T("화면 밝기 (%)", "Brightness (%)"), "bright", 100, 60, 180, 10, "0"); Calm(); Flag("fps", T("프레임 정보 표시", "Show frame time"), "fps", false); break;
+                case "sound": Vol("sfx", T("효과음", "Effects"), "vol.sfx", 0.8); Vol("mus", T("음악", "Music"), "vol.music", 0.5); Flag("bg", T("다른 창을 쓸 때 음소거", "Mute in background"), "mute.bg", true); if (H0.Snds.Error != null) Para(T("소리 장치 오류: ", "Sound device: ") + H0.Snds.Error, 14, K.Bad); break;
+                case "game": GameTab(); Button("name", T("플레이어 이름: ", "Player name: ") + H0.PlayerName, () => H0.AskName()); Button("keys", T("키 · 게임패드 설정", "Change keys & gamepad"), () => Go("keys")); break;
+                case "etc": Flag("boot", T("시작할 때 부팅 애니메이션 표시", "Startup animation"), "boot.anim", true); Flag("upd", T("업데이트 자동 확인", "Check for updates"), "update.auto", true, T("새 버전을 받아 두고 게임을 종료할 때 설치", "Downloads and installs when you quit")); Button("check", T("지금 업데이트 확인", "Check for updates now"), () => H0.CheckNow()); Button("wiz", T("초기 설정 다시 하기", "Run first setup again"), () => { Wizard = 0; Go("wizard"); }); Button("bug", T("버그 리포트", "Report a bug"), () => H0.Dialog(() => Support.BugReport(H0))); Button("site", T("웹사이트 · 문의", "Website & contact"), () => Kit.Open(Site)); Button("clear", T("모든 기록 삭제", "Erase all records"), () => H0.AskClear(ClearAll)); break;
             }
             Y += 6 * S; Button("back", T("뒤로", "Back"), Esc);
         }
         void Vol(string id, string t, string key, double def) { double v = Kit.GetNum(key, def); Action<double> set = q => { Kit.Set(key, Math.Round(Mth.Clamp(q, 0, 1), 2)); H0.Apply(); H0.Snd("ok"); }; Choice(id, t, Math.Round(v * 100) + "%", () => set(v - 0.1), () => set(v + 0.1)); }
         protected void KeysPage()
         {
-            Head(T("키 바꾸기", "Controls")); G.Fit(Bind >= 0 ? T("새 키를 누르세요 (Esc 취소 · Delete 비우기)", "Press a new key (Esc cancel · Delete clear)") : T("칸을 고르고 Enter 나 클릭으로 바꿉니다", "Select a box, then Enter or click to change"), X, Y - 4 * S, W, 15 * S, Bind >= 0 ? K.Accent : K.Sub); Y += 24 * S; float cw = W * 0.20f; int n = H0.In.Acts.Length; float rh = Math.Min(46 * S, (HH - Y - 150 * S) / n), bh = rh - 6 * S;
+            Head(T("키 설정", "Controls")); G.Fit(Bind >= 0 ? T("새 키를 누르세요 (Esc 취소 · Delete 지정 해제)", "Press a new key (Esc cancel · Delete clear)") : T("항목을 선택하고 Enter 키나 클릭으로 변경합니다", "Select a box, then Enter or click to change"), X, Y - 4 * S, W, 15 * S, Bind >= 0 ? K.Accent : K.Sub); Y += 24 * S; float cw = W * 0.20f; int n = H0.In.Acts.Length; float rh = Math.Min(46 * S, (HH - Y - 150 * S) / n), bh = rh - 6 * S;
             for (int a = 0; a < n; a++)
             {
                 G.Fit(H0.In.Acts[a].Name, X, Y + bh / 2 - 12 * S, W * 0.34f, 16 * S, K.Text, true); for (int c = 0; c < 3; c++) { int aa = a, cc = c; string id = "b" + a + "." + c; float bx = X + W - (3 - c) * (cw + 6 * S) + 6 * S; bool on = Sel == id, bd = Bind == a && BindSlot == c; It.Add(new Item { Id = id, X = bx, Y = Y, W = cw, H = bh, Ok = () => { Bind = aa; BindSlot = cc; } }); if (Sel == null) Sel = id; G.Box(bx, Y, cw, bh, bd ? K.Accent : K.Panel, 1, 8 * S); if (on) G.Box(bx, Y, cw, bh, K.Accent, 1, 8 * S, 2.2f * S); G.Fit(bd ? "…" : c < 2 ? Input.KeyName(H0.In.Keys[a, c]) : Input.PadName(H0.In.Pad[a]), bx + cw / 2, Y + bh / 2 - 11 * S, cw - 8 * S, 15 * S, bd ? K.OnAccent : c == 2 ? K.Sub : K.Text, c < 2, 0.5f); } Y += rh;
             }
-            G.Fit(H0.In.PadThere ? T("게임패드가 연결되어 있습니다.", "A gamepad is connected.") : T("게임패드가 없습니다 (Xbox 방식 지원).", "No gamepad found (Xbox-style pads are supported)."), X, Y + 2 * S, W, 14 * S, K.Sub); Y += 26 * S; Button("def", T("처음 값으로", "Reset to defaults"), () => { H0.In.Reset(); H0.Snd("ok"); }); Button("back", T("뒤로", "Back"), Esc);
+            G.Fit(H0.In.PadThere ? T("게임패드가 연결되었습니다.", "A gamepad is connected.") : T("연결된 게임패드가 없습니다 (Xbox 호환 패드 지원).", "No gamepad found (Xbox-style pads are supported)."), X, Y + 2 * S, W, 14 * S, K.Sub); Y += 26 * S; Button("def", T("기본값으로 초기화", "Reset to defaults"), () => { H0.In.Reset(); H0.Snd("ok"); }); Button("back", T("뒤로", "Back"), Esc);
         }
         /// <summary>처음 설정: 1 언어 · 테마  2 편하게 보기  3 게임별</summary>
         protected abstract void WizardLast(); protected abstract string Hello { get; }
         protected void WizardPage()
         {
-            if (Wizard == 0) { Head(T("어서 오세요", "Welcome"), Hello); LangRow(); ThemeRow(); Button("next", T("다음", "Next"), () => { Wizard = 1; Sel = null; }, null, true); }
-            else if (Wizard == 1) { Head(T("편하게 보고 듣기", "Comfort"), T("눈부심이나 멀미가 걱정되면 켜 두세요. 나중에 설정에서 바꿀 수 있습니다.", "Turn these on if flashes or motion bother you. You can change them later in Settings.")); Calm(); Vol("sfx", T("효과음", "Effects"), "vol.sfx", 0.8); Vol("mus", T("음악", "Music"), "vol.music", 0.5); Button("next", T("다음", "Next"), () => { Wizard = 2; Sel = null; }, null, true); Button("prev", T("이전", "Back"), () => { Wizard = 0; Sel = null; }); }
+            if (Wizard == 0) { Head(T("환영합니다", "Welcome"), Hello); LangRow(); ThemeRow(); Button("next", T("다음", "Next"), () => { Wizard = 1; Sel = null; }, null, true); }
+            else if (Wizard == 1) { Head(T("화면과 소리", "Comfort"), T("번쩍임이나 멀미가 불편하다면 켜 두세요. 나중에 설정에서 바꿀 수 있습니다.", "Turn these on if flashes or motion bother you. You can change them later in Settings.")); Calm(); Vol("sfx", T("효과음", "Effects"), "vol.sfx", 0.8); Vol("mus", T("음악", "Music"), "vol.music", 0.5); Button("next", T("다음", "Next"), () => { Wizard = 2; Sel = null; }, null, true); Button("prev", T("이전", "Back"), () => { Wizard = 0; Sel = null; }); }
             else { WizardLast(); Button("prev", T("이전", "Back"), () => { Wizard = 1; Sel = null; }); }
         }
         protected void WizardDone(Action then) { Kit.Set("setup.done", true); Set("main"); then?.Invoke(); }

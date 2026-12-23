@@ -40,7 +40,7 @@ namespace NowPlay
         protected void InitAll(bool audio)
         {
             InitGfx(); Snds = new Audio(audio && !Mute, Effects, Music, Songs); In = new Input(Off ? IntPtr.Zero : Handle, Actions); if (!Off) RegisterRawInputDevices(new[] { new RawDev { Page = 1, Usage = 2, Wnd = Handle } }, 1, (uint)Marshal.SizeOf(typeof(RawDev))); Init(); Apply(); if (!Kit.GetBool("setup.done", false)) Ui.Set("wizard");
-            Updater.StateChanged += () => { if (IsHandleCreated && !Closing) BeginInvoke((Action)(() => { if (Updater.Pending != null) Toast(Tr.S("새 버전 v" + Updater.Pending.VerText + " 준비됨", "Update v" + Updater.Pending.VerText + " is ready")); })); };
+            Updater.StateChanged += () => { if (IsHandleCreated && !Closing) BeginInvoke((Action)(() => { if (Updater.Pending != null) Toast(Tr.S("새 버전 v" + Updater.Pending.VerText + " 설치 준비 완료", "Update v" + Updater.Pending.VerText + " is ready")); })); };
         }
         public void Apply()
         {
@@ -58,8 +58,8 @@ namespace NowPlay
         /// <summary>Theme = 창 색 준비 · Warm = 코드를 미리 번역해 게임 중 끊김을 막음</summary>
         public static System.Threading.Tasks.Task Theme, Warm;
         public void Dialog(Action a) { try { Theme?.Wait(); } catch { } bool act = In.Active; In.Active = false; Capture = false; ShowCur(true); NowKit.UI.T.DpiScale = NowKit.UI.T.FormScale(this); try { a(); } finally { ResetClock(); if (act && Ui.Page == "play") In.Active = true; } }
-        public void AskName() => Dialog(() => { string n = Dialogs.Input(this, Tr.S("기록에 쓸 이름", "Name for your records"), PlayerName, App); if (n == null) return; n = n.Trim(); if (n.Length > 16) n = n.Substring(0, 16); if (n == "") return; Kit.Set("player", n); Renamed(n); }); protected virtual void Renamed(string n) { }
-        public void AskClear(Action clear) => Dialog(() => { if (Dialogs.Confirm(this, Tr.S("기록과 통계를 모두 지울까요? 되돌릴 수 없습니다.", "Erase all records and statistics? This cannot be undone."), Tr.S("지우기", "Erase"), Tr.S("취소", "Cancel"), true)) { clear(); Toast(Tr.S("지웠습니다", "Erased")); } });
+        public void AskName() => Dialog(() => { string n = Dialogs.Input(this, Tr.S("플레이어 이름 (16자까지)", "Player name (up to 16 characters)"), PlayerName, App); if (n == null) return; n = n.Trim(); if (n.Length > 16) n = n.Substring(0, 16); if (n == "") return; Kit.Set("player", n); Renamed(n); }); protected virtual void Renamed(string n) { }
+        public void AskClear(Action clear) => Dialog(() => { if (Dialogs.Confirm(this, Tr.S("모든 기록과 통계를 삭제할까요? 되돌릴 수 없습니다.", "Erase all records and statistics? This cannot be undone."), Tr.S("삭제", "Erase"), Tr.S("취소", "Cancel"), true)) { clear(); Toast(Tr.S("삭제했습니다", "Erased")); } });
         protected ReleaseInfo DemoRel; public void CheckNow() => Dialog(() => { using (var k = new KitForm()) using (var u = new UpdateForm(k, DemoRel)) u.ShowDialog(this); if (Closing) _updating = true; });
 
         // ── 커서 · 마우스 ──
@@ -113,7 +113,7 @@ namespace NowPlay
             var up = Stopwatch.StartNew(); bool chk = false; GC.Collect(); ResetClock();
             while (!Closing)
             {
-                D.WaitFrame(); Application.DoEvents(); if (Closing || IsDisposed) break; if (WindowState == FormWindowState.Minimized) { if (Ui.Page == "play") Pause(); System.Threading.Thread.Sleep(60); ResetClock(); continue; }
+                D.WaitFrame(); Application.DoEvents(); if (Closing || IsDisposed) break; if (WindowState == FormWindowState.Minimized) { if (Ui.Page == "play") Pause(); long z = Input.NowUs; bool busy = Idle(Math.Min(0.1, (z - Last) / 1e6)); Last = z; System.Threading.Thread.Sleep(busy ? 8 : 60); continue; }
                 if (ClientSize.Width != D.W || ClientSize.Height != D.H) { D.Resize(ClientSize.Width, ClientSize.Height); if (_capture && Input.Fake == null) Clip(); } if (D.Lost) { Kit.Log("그래픽 장치를 다시 만듭니다"); try { LostGfx(); X.Dispose(); D.Dispose(); } catch { } InitGfx(); }
                 Script?.Invoke(up.Elapsed.TotalSeconds); if (Closing) break; long now = Input.NowUs; double raw = (now - Last) / 1000.0, dt = Math.Min(0.1, raw / 1000); Last = now; Tick(dt); double cpu = (Input.NowUs - now) / 1000.0; bool ok = D.Present(VSync); if (!ok && !D.Lost) System.Threading.Thread.Sleep(Input.Fake != null ? 5 : 10); if (Input.Fake != null) Frames.Add(cpu);
                 _cpuMs += cpu; _fpsN++; _fpsT += raw; if (_fpsT > 500) { _fpsText = (_fpsT / _fpsN).ToString("0.00") + " ms  ·  " + (1000 * _fpsN / _fpsT).ToString("0") + " fps  ·  CPU " + (_cpuMs / _fpsN).ToString("0.00") + " ms" + (D.Warp ? " · WARP" : ""); _fpsT = _cpuMs = 0; _fpsN = 0; }
@@ -123,6 +123,8 @@ namespace NowPlay
         }
         /// <summary>그래픽 장치를 잃었을 때 게임이 가진 Batch 를 놓아 줌</summary>
         protected virtual void LostGfx() { }
+        /// <summary>창을 최소화한 동안에도 할 일이 있으면 하고 true</summary>
+        protected virtual bool Idle(double dt) => false;
 
         // ── 시험용: 창 메시지로 자동 조작 (보이지 않는 데스크톱에서) · 창 없이 그려 저장 · 프레임 재기 ──
         protected Action<double> Script; [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, int m, IntPtr w, IntPtr l);

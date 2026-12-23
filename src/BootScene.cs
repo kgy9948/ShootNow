@@ -1,4 +1,4 @@
-// TinpNow 부팅 애니메이션 장면 (NowKit/Boot/gen_boot.py 가 만든 파일. 고치려면 거기서)
+// ShootNow 부팅 애니메이션 장면 (NowKit/Boot/gen_boot.py 가 만든 파일. 고치려면 거기서)
 internal static class BootScene
 {
     public static readonly int Light = 0x2CCFC4, Dark = 0x14246E, Ms = 980;

@@ -1,4 +1,4 @@
-// 전투장: 칸마다 높이가 있는 땅. 파도 사이에 칸이 솟고 꺼져 모양이 바뀐다. 충돌 · 광선 · 길 찾기.
+// 전장: 칸마다 높이가 있는 땅. 웨이브 사이에 칸이 솟고 꺼져 모양이 바뀐다. 충돌 · 광선 · 길 찾기.
 using System;
 using System.Collections.Generic;
 
@@ -7,7 +7,7 @@ namespace NowPlay
     internal sealed class World
     {
         public const int N = 30; public const double Cell = 2, Void = -40, Step = 0.56;
-        public readonly double[,] Z = new double[N, N], To = new double[N, N]; readonly double[,] _from = new double[N, N], _at = new double[N, N]; double _t = 99, _end; public int Version; public bool Moving => _t < _end; public readonly double[,] Warn = new double[N, N];
+        public readonly double[,] Z = new double[N, N], To = new double[N, N]; readonly double[,] _from = new double[N, N], _at = new double[N, N]; double _t = 99, _end; public double Clock { get => _t; set => _t = value; } public int Version; public bool Moving => _t < _end; public readonly double[,] Warn = new double[N, N];
         public World() { for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) Z[i, j] = To[i, j] = Void; }
         public static double Pos(int i) => (i - N / 2 + 0.5) * Cell; public static int Ix(double x) => (int)Math.Floor(x / Cell) + N / 2; public static bool In(int i, int j) => i >= 0 && j >= 0 && i < N && j < N;
         public double At(double x, double y) { int i = Ix(x), j = Ix(y); return In(i, j) ? Z[i, j] : Void; } public double ToAt(double x, double y) { int i = Ix(x), j = Ix(y); return In(i, j) ? To[i, j] : Void; }
@@ -81,9 +81,11 @@ namespace NowPlay
         /// <summary>a 칸에서 b 칸으로 가는 값 (못 가면 무한)</summary>
         static double Cost(double za, double zb) { if (zb <= Void + 1 || za <= Void + 1) return 1e9; double u = zb - za; return u <= Step ? u < -3.2 ? 1e9 : 1 : u <= 1.12 ? 2.2 : 1e9; }
         public void Flow(double x, double y) => Flow(x, y, Dist);
-        public void Flow(double x, double y, double[,] dist)
+        public void Flow(double x, double y, double[,] dist) { _one[0] = new V3(x, y, 0); Flow(_one, 1, dist); } readonly V3[] _one = new V3[1];
+        /// <summary>여러 자리 가운데 가장 가까운 곳까지의 거리</summary>
+        public void Flow(V3[] from, int count, double[,] dist)
         {
-            for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) dist[a, b] = 1e9; int i = Ix(x), j = Ix(y); if (!In(i, j)) return; _q.Clear(); dist[i, j] = 0; _q.Enqueue(i * N + j); _inq[i, j] = true; int guard = 0;
+            for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) dist[a, b] = 1e9; int i, j; _q.Clear(); for (int k = 0; k < count; k++) { i = Ix(from[k].X); j = Ix(from[k].Y); if (!In(i, j) || _inq[i, j]) continue; dist[i, j] = 0; _q.Enqueue(i * N + j); _inq[i, j] = true; } int guard = 0;
             while (_q.Count > 0 && guard++ < 40000) { int c = _q.Dequeue(); i = c / N; j = c % N; _inq[i, j] = false; double d0 = dist[i, j]; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { if (a == 0 && b == 0) continue; int p = i + a, q = j + b; if (!In(p, q)) continue; double c1 = Cost(To[p, q], To[i, j]); if (c1 > 1e8) continue; if (a != 0 && b != 0) { if (Cost(To[p, q], To[i, q]) > 1.5 || Cost(To[p, q], To[p, j]) > 1.5 || Cost(To[i, q], To[i, j]) > 1.5 || Cost(To[p, j], To[i, j]) > 1.5) continue; c1 *= 1.4142; } if (d0 + c1 < dist[p, q] - 1e-6) { dist[p, q] = d0 + c1; if (!_inq[p, q]) { _inq[p, q] = true; _q.Enqueue(p * N + q); } } } }
             _q.Clear(); Array.Clear(_inq, 0, _inq.Length);
         }

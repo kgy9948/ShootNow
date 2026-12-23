@@ -1,4 +1,4 @@
-// TinpNow 장면: 시설의 바닥 판 · 하늘(조준원과 격자) · 막
+// ShootNow 장면: 시설의 바닥 판 · 하늘(조준원과 격자) · 막
 float3 SkyAt(float3 r)
 {
     float3 lo = Ext[0].rgb, hi = Ext[1].rgb, ac = Ext[2].rgb; float up = r.z; float3 c = lerp(lo, hi, smoothstep(-0.25, 0.75, up));

@@ -1,4 +1,4 @@
-// TinpNow 소리와 음악 (모두 계산으로 만듦)
+// ShootNow 소리와 음악 (모두 계산으로 만듦)
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;

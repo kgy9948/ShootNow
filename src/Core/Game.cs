@@ -1,63 +1,64 @@
-// 규칙: 플레이어 · 총 · 봇 · 파도 · 기록. 1초에 120번 같은 간격으로 진행하며 화면과 무관하다 (같은 입력 → 같은 결과).
+// 규칙: 플레이어 · 총 · 봇 · 웨이브 · 진행. 1초에 120번 같은 간격으로 진행하며 화면과 무관하다 (같은 입력 → 같은 결과).
 using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace NowPlay
 {
-    internal struct Ev { public string Name; public V3 P, D; public double Val; public int I; }
+    internal struct Ev { public string Name; public V3 P, D; public double Val; public int I, Who; public bool Mine; }
     internal enum St { Spawn, Move, Wind, Act, Stun }
     internal sealed class Unit
     {
-        public int Id; public Foe Kind; public FoeDef Def; public V3 P, V, Aim; public double Yaw, Hp, Max, T, Cd, Hurt, Walk, SeeT, Side = 1, SideT, Open, Boost; public St S = St.Spawn; public int Burst, Gun, Phase; public bool See, Ground, Safe; public double DashCd, NadeCd, Kick;
+        public V3 Net; public double NetYaw; public int Id; public Foe Kind; public FoeDef Def; public V3 P, V, Aim; public double Yaw, Hp, Max, T, Cd, Hurt, Walk, SeeT, Side = 1, SideT, Open, Boost; public St S = St.Spawn; public int Burst, Gun, Phase; public bool See, Ground, Safe; public double DashCd, NadeCd, Kick;
         public V3 Eye => new V3(P.X, P.Y, P.Z + (Kind == Foe.Drone ? 0.35 : 1.5)); public V3 Mid => new V3(P.X, P.Y, P.Z + (Kind == Foe.Drone ? 0.35 : 1.0)); public V3 Muzzle => P + new V3(Math.Sin(Yaw) * 0.55 + Math.Cos(Yaw) * 0.26, Math.Cos(Yaw) * 0.55 - Math.Sin(Yaw) * 0.26, Kind == Foe.Drone ? 0.3 : 1.28);
     }
     internal sealed class Shot { public V3 P, V, Old; public double Dmg, Life = 4; public uint Color; public double Size = 0.09; public bool Dead; }
-    internal sealed class Bomb { public V3 P, V; public double T; public bool Mine; public double Spin; }
+    internal sealed class Bomb { public int Who; public V3 P, V; public double T; public bool Mine; public double Spin; }
     internal sealed class Drop { public V3 P; public int Kind; public double T, Vz; }          // 0 탄약 1 체력 2 수류탄
     internal sealed class Node { public V3 P; public double Got; public bool Done, On, Fight; public char Name; }
     internal sealed class Say { public string Ko, En; public double T, Max; public int Who; public string Get(bool en) => en ? En : Ko; }
     /// <summary>지금까지의 버릇 (메아리가 따라 함)</summary>
     internal sealed class Habit { public double[] Gun = new double[5]; public double Dash, Jump, Nade, Secs, Shots, Hits; }
 
-    internal sealed class Game
+    internal sealed partial class Game
     {
         public const double Dt = 1 / 120.0, Radius = 0.36, EyeH = 1.62; public readonly World W = new World(); public readonly Stage St; public readonly int Diff; readonly Rng _r; public readonly List<Ev> Cues = new List<Ev>();
         // 플레이어
         public V3 P, V, Safe; public double Yaw, Pitch, Hp = 100, HpMax = 100, HurtT = 99, KickP, KickY, AimK, Spread, StepUp, Bob, DashT, DashCd, MeleeT, NadeT, SwapT, FireT, ReloadT, ReloadMax, RushT, Air, Hover; public int DashN = 1, DashMax = 1, Jumps; public bool OnGround, Reloading, Dead; V3 _dashV; double _buf, _jumpBuf, _coyote;
-        public readonly bool[] Own = new bool[5]; public readonly int[] Mag = new int[5], Res = new int[5]; public int Cur, Last, Nades = 2, NadeMax = 4, NextGun = -1; public bool Guard;
+        public bool[] Own = new bool[5]; public int[] Mag = new int[5], Res = new int[5]; public int Cur, Last, Nades = 2, NadeMax = 4, NextGun = -1; public bool Guard;
         // 상대
         public readonly List<Unit> Foes = new List<Unit>(); public readonly List<Shot> Shots = new List<Shot>(); public readonly List<Bomb> Bombs = new List<Bomb>(); public readonly List<Drop> Drops = new List<Drop>(); public readonly List<Node> Nodes = new List<Node>(); public Unit Echo; int _id; double _flowT;
         // 진행
-        public double Time, PhaseT; public int WaveN = -1, Lesson, Score, Kills, Heads, Fired, Hit, Combo, BestCombo, Retries; public double ComboT, Taken, ZoneT, ZoneR = 99, Rest; double _spawnT, _ringT; public bool Won, Lost, Ending; public string Phase = "ready"; readonly Queue<Foe> _queue = new Queue<Foe>(); int _alive = 8; public readonly Dictionary<string, int> Augs = new Dictionary<string, int>(); public Aug[] Offer; public readonly Queue<Say> Says = new Queue<Say>(); public Say Now; public readonly Habit Me = new Habit(), Past; int _targets; public string Map = ""; double _moved; public int LessonGot, LessonNeed; public int[] UsedByGun = new int[5]; bool _warnedZone, _nodeSaid;
+        public double Time, PhaseT; public int WaveN = -1, Lesson, Score, Kills, Heads, Fired, Hit, Combo, BestCombo, Retries; public double ComboT, Taken, ZoneT, ZoneR = 99, Rest; double _spawnT, _ringT; public bool Won, Lost, Ending; public string Phase = "ready"; readonly Queue<Foe> _queue = new Queue<Foe>(); int _alive = 8; public Dictionary<string, int> Augs = new Dictionary<string, int>(); public Aug[] Offer; public readonly Queue<Say> Says = new Queue<Say>(); public Say Now; public Habit Me = new Habit(); public readonly Habit Past; public int ShotN; int _targets; public string Map = ""; double _moved; public int LessonGot, LessonNeed; public int[] UsedByGun = new int[5]; bool _warnedZone, _nodeSaid;
         public double Dmg => (Diff == 0 ? 0.5 : Diff == 1 ? 0.8 : 1.25) * (St.Goal == Goal.Endless ? 1 + 0.05 * Math.Max(0, WaveN) : 1); int Tokens => (Diff == 0 ? 2 : Diff == 1 ? 3 : 4) + (St.Goal == Goal.Endless ? Math.Min(3, WaveN / 6) : 0);
 
-        public Game(Stage st, int diff, ulong seed, Habit past = null, int startWave = 0)
+        public Game(Stage st, int diff, ulong seed, Habit past = null, int startWave = 0, int heroes = 1)
         {
-            St = st; Diff = diff; _r = new Rng(seed); Past = past ?? new Habit(); Hp = HpMax = 100; foreach (int g in st.Guns) Grant(g, true); Cur = Last = st.Guns[st.Guns.Length - 1]; if (st.Goal == Goal.Endless) { Grant(1, true); Cur = 1; } SwapT = 0.4; WaveN = startWave - 1; string m = st.Goal == Goal.Endless ? "yard" : st.Waves[Math.Min(startWave, st.Waves.Length - 1)].Map; SetMap(m, true); Place(st.Goal == Goal.Lesson && startWave == 0 ? new V3(0, World.Pos(4), 0) : new V3(0, World.Pos(6), 0)); if (st.Goal == Goal.Boss && startWave == 2) Place(new V3(0, World.Pos(7), 0));
-            if (st.Goal == Goal.Nodes) { AddNode('A', 6, 6); AddNode('B', 23, 6); AddNode('C', 15, 23); } PhaseT = 0; if (st.Goal == Goal.Lesson && startWave == 0) { Phase = "lesson"; WaveN = 0; SayL("환영합니다. 시설 Re:START 입니다. 먼저 걸어 보세요.", "Welcome to Re:START. Walk around first."); }
+            St = st; Diff = diff; _r = new Rng(seed); Past = past ?? new Habit(); Hp = HpMax = 100; foreach (int g in st.Guns) Grant(g, true); Cur = Last = st.Guns[st.Guns.Length - 1]; if (st.Goal == Goal.Endless) { Grant(1, true); Cur = 1; } SwapT = 0.4; WaveN = startWave - 1; string m = st.Goal == Goal.Endless ? "yard" : st.Waves[Math.Min(startWave, st.Waves.Length - 1)].Map; SetMap(m, true); Place(st.Goal == Goal.Lesson && startWave == 0 ? new V3(0, World.Pos(4), 0) : new V3(0, World.Pos(6), 0)); if (st.Goal == Goal.Boss && startWave == 2) Place(new V3(0, World.Pos(7), 0)); AddHeroes(heroes);
+            if (st.Goal == Goal.Nodes) { AddNode('A', 6, 6); AddNode('B', 23, 6); AddNode('C', 15, 23); } PhaseT = 0; if (st.Goal == Goal.Lesson && startWave == 0) { Phase = "lesson"; WaveN = 0; SayL("시설 Re:START에 오신 것을 환영합니다. 먼저 자유롭게 움직여 보세요.", "Welcome to Re:START. Walk around first."); }
         }
         void AddNode(char n, int i, int j) => Nodes.Add(new Node { Name = n, P = new V3(World.Pos(i) + (i == 15 ? -1 : 0), World.Pos(j), W.To[i, j]) });
         void Place(V3 p) { double z = W.ToAt(p.X, p.Y); if (z <= World.Void || z > 2.6) p = Near(p); P = new V3(p.X, p.Y, W.ToAt(p.X, p.Y)); Safe = P; V = default(V3); OnGround = true; Vector(); } void Vector() { Yaw = St.Goal == Goal.Lesson ? 0 : Math.Atan2(-P.X, -P.Y); }
         /// <summary>새 모양에서 설 수 있는 가장 가까운 칸</summary>
         V3 Near(V3 p) { double b = 1e18; V3 r = p; for (int i = 0; i < World.N; i++) for (int j = 0; j < World.N; j++) { double z = W.To[i, j]; if (z <= World.Void || z > 2.6 || W.Warn[i, j] > 0) continue; double x = World.Pos(i), y = World.Pos(j), d = (x - p.X) * (x - p.X) + (y - p.Y) * (y - p.Y); if (d < b) { b = d; r = new V3(x, y, z); } } return r; }
-        void Cue(string n, V3 p = default(V3), double v = 0, int i = 0, V3 d = default(V3)) { if (Cues.Count < 600) Cues.Add(new Ev { Name = n, P = p, Val = v, I = i, D = d }); }
+        void Cue(string n, V3 p = default(V3), double v = 0, int i = 0, V3 d = default(V3)) { if (_mute) return; if (Cues.Count < 600) Cues.Add(new Ev { Name = n, P = p, Val = v, I = i, D = d, Who = _cur, Mine = _acting }); }
         public void SayL(string ko, string en, int who = 0) => Says.Enqueue(new Say { Ko = ko, En = en, Max = 1.6 + Math.Max(ko.Length * 0.085, en.Length * 0.045), Who = who }); void SayL(L2 t) { if (!string.IsNullOrEmpty(t.Ko)) SayL(t.Ko, t.En); }
         void Grant(int g, bool full) { Own[g] = true; Mag[g] = MagMax(g); Res[g] = Def.Guns[g].Give; }
         public int Lv(string a) { int n; return Augs.TryGetValue(a, out n) ? n : 0; } public int MagMax(int g) => (int)Math.Round(Def.Guns[g].Mag * (1 + 0.3 * Lv("mag"))); double ReloadK => 1 / (1 + 0.33 * Lv("hands"));
         public Gun G => Def.Guns[Cur]; public V3 Eye => new V3(P.X, P.Y, P.Z + EyeH - StepUp); public V3 View => V3.Dir(Yaw + KickY, Mth.Clamp(Pitch + KickP, -1.55, 1.55)); public double Speed01 => Mth.Clamp(new V3(V.X, V.Y, 0).Len / 6, 0, 1.6);
 
         // ── 한 걸음 ──
-        public void Step(Cmd c)
+        public void Step(Cmd c) { _solo[0] = c; Step(_solo); }
+        public void Step(Cmd[] cs)
         {
-            Time += Dt; PhaseT += Dt; bool mv = W.Moving; W.Tick(Dt); if (mv && !W.Moving) { Cue("settled"); _flowT = 0; } if (!Dead) Player(c); else { V.Z -= 20 * Dt; double g = W.Ground(P.X, P.Y, 0.3, P.Z + 0.5); P.Z = Math.Max(g > World.Void ? g : -30, P.Z + V.Z * Dt); }
-            if ((_flowT -= Dt) <= 0) { _flowT = 0.2; W.Flow(P.X, P.Y); } Direct(); for (int i = 0; i < Foes.Count; i++) Think(Foes[i]); Split(); Projectiles(); for (int i = Foes.Count - 1; i >= 0; i--) if (Foes[i].Hp <= 0) Foes.RemoveAt(i);
+            Time += Dt; PhaseT += Dt; bool mv = W.Moving; W.Tick(Dt); if (mv && !W.Moving) { Cue("settled"); _flowT = 0; } Party(i => { if (!Dead) Player(i < cs.Length ? cs[i] : default(Cmd)); else { V.Z -= 20 * Dt; double g = W.Ground(P.X, P.Y, 0.3, P.Z + 0.5); P.Z = Math.Max(g > World.Void ? g : -30, P.Z + V.Z * Dt); } });
+            if ((_flowT -= Dt) <= 0) { _flowT = 0.2; FlowAll(); } Direct(); for (int i = 0; i < Foes.Count; i++) { if (Multi) Use(Nearest(Foes[i].P)); Think(Foes[i]); } Use(Local); Split(); Projectiles(); for (int i = Foes.Count - 1; i >= 0; i--) if (Foes[i].Hp <= 0) Foes.RemoveAt(i);
             if (Combo > 0 && (ComboT -= Dt) <= 0) Combo = 0; if (Now == null && Says.Count > 0) { Now = Says.Dequeue(); Cue("say"); } if (Now != null && (Now.T += Dt) > Now.Max) Now = null;
         }
 
         void Player(Cmd c)
         {
-            Me.Secs += Dt; Yaw = c.Yaw; Pitch = c.Pitch; bool aim = (c.Held & B.Aim) != 0 && !Reloading && DashT <= 0 && SwapT <= 0; AimK = Mth.Clamp(AimK + (aim ? 1 : -1) * Dt / 0.14, 0, 1); HurtT += Dt; RushT -= Dt; if (HurtT > (Diff == 2 ? 6 : 4.5) && Hp < HpMax) Hp = Math.Min(HpMax, Hp + (Diff == 0 ? 26 : Diff == 1 ? 18 : 12) * Dt);
+            _acting = true; Me.Secs += Dt; Yaw = c.Yaw; Pitch = c.Pitch; bool aim = (c.Held & B.Aim) != 0 && !Reloading && DashT <= 0 && SwapT <= 0; AimK = Mth.Clamp(AimK + (aim ? 1 : -1) * Dt / 0.14, 0, 1); HurtT += Dt; RushT -= Dt; if (HurtT > (Diff == 2 ? 6 : 4.5) && Hp < HpMax) Hp = Math.Min(HpMax, Hp + (Diff == 0 ? 26 : Diff == 1 ? 18 : 12) * Dt);
             // 움직임
             double sp = 6.3 * (1 + 0.1 * Lv("light")) * G.Move * (RushT > 0 ? 1.3 : 1) * (1 - 0.42 * AimK), l = Math.Sqrt(c.Mx * c.Mx + c.My * c.My); if (l > 1) { c.Mx /= l; c.My /= l; } V3 f = new V3(Math.Sin(Yaw), Math.Cos(Yaw), 0), r = new V3(f.Y, -f.X, 0), want = (f * c.My + r * c.Mx) * sp;
             if (DashN < DashMax && (DashCd -= Dt) <= 0) { DashN++; DashCd = 2.6; Cue("dashready"); } if ((c.Down & B.Dash) != 0 && DashN > 0 && DashT <= 0) { DashN--; if (DashCd <= 0) DashCd = 2.6; DashT = 0.17; Me.Dash++; V3 d = l > 0.1 ? want.Norm : f; _dashV = d * 21; Cue("dash", P, 0, 0, d); if (V.Z < 0) V.Z = 0; }
@@ -73,10 +74,10 @@ namespace NowPlay
             // 손 동작
             MeleeT -= Dt; NadeT -= Dt; FireT -= Dt; _buf -= Dt; KickP = Mth.Damp(KickP, 0, 8, Dt); KickY = Mth.Damp(KickY, 0, 8, Dt); Spread = Mth.Damp(Spread, 0, 5, Dt);
             if ((c.Down & B.Melee) != 0 && MeleeT <= -0.15) { MeleeT = 0.32; Reloading = false; Cue("melee", P); } if (MeleeT > 0 && MeleeT - Dt * 1.5 <= 0.20 && MeleeT > 0.20 - Dt * 0.5) Slash();
-            if ((c.Down & B.Nade) != 0 && NadeT <= 0 && Nades > 0) { Nades--; NadeT = 0.6; Me.Nade++; V3 d = V3.Dir(Yaw, Mth.Clamp(Pitch + 0.16, -1.4, 1.4)); Bombs.Add(new Bomb { P = Eye + d * 0.5, V = d * 17 + new V3(V.X, V.Y, 0) * 0.4, T = 1.5, Mine = true }); Cue("throw", P); }
+            if ((c.Down & B.Nade) != 0 && NadeT <= 0 && Nades > 0) { Nades--; NadeT = 0.6; Me.Nade++; V3 d = V3.Dir(Yaw, Mth.Clamp(Pitch + 0.16, -1.4, 1.4)); if (!Remote) Bombs.Add(new Bomb { P = Eye + d * 0.5, V = d * 17 + new V3(V.X, V.Y, 0) * 0.4, T = 1.5, Mine = true, Who = _cur }); Cue("throw", P); }
             if ((c.Down & B.Reload) != 0) StartReload(); if ((c.Down & B.Fire) != 0) _buf = 0.14; bool busy = MeleeT > 0.05 || SwapT > 0 || NadeT > 0.38 || DashT > 0.06; bool trig = _buf > 0 || G.Auto && (c.Held & B.Fire) != 0;
             if (Reloading) { ReloadT -= Dt; if (G.Shells && trig && Mag[Cur] > 0) Reloading = false; else if (ReloadT <= 0) { if (G.Shells) { Mag[Cur]++; Res[Cur]--; Cue("shell"); if (Mag[Cur] < MagMax(Cur) && Res[Cur] > 0) ReloadT = ReloadMax = G.Reload * ReloadK; else { Reloading = false; Cue("reloaded"); } } else { int n = MagMax(Cur) - Mag[Cur]; if (Res[Cur] >= 0) { n = Math.Min(n, Res[Cur]); Res[Cur] -= n; } Mag[Cur] += n; Reloading = false; Cue("reloaded"); } } }
-            if (trig && !busy && !Reloading && FireT <= 0) { if (Mag[Cur] > 0) { _buf = 0; Shoot(); } else { if (_buf > 0) Cue("empty"); _buf = 0; if (!StartReload() && FireT <= 0) { FireT = 0.25; } } }
+            if (trig && !busy && !Reloading && FireT <= 0) { if (Mag[Cur] > 0) { _buf = 0; Shoot(); } else { if (_buf > 0) Cue("empty"); _buf = 0; if (!StartReload() && FireT <= 0) { FireT = 0.25; } } } _acting = false;
         }
         bool Warned(double x, double y) { int i = World.Ix(x), j = World.Ix(y); return World.In(i, j) && W.Warn[i, j] > 0; }
         bool StartReload() { if (Reloading || SwapT > 0 || Mag[Cur] >= MagMax(Cur) || Res[Cur] == 0) return false; Reloading = true; ReloadT = ReloadMax = G.Reload * ReloadK * (G.Shells ? 1.25 : 1); Cue("reload", default(V3), ReloadMax, Cur); return true; }
@@ -84,13 +85,13 @@ namespace NowPlay
         public double SpreadNow { get { double mv = OnGround ? Speed01 * 0.35 : 1.0; return Mth.Lerp(G.Hip * (1 + mv) + Spread, G.Aim * (1 + mv * 0.6) + Spread * 0.35, AimK); } }
         void Shoot()
         {
-            var g = G; Mag[Cur]--; FireT = 60 / g.Rpm; Fired++; Me.Shots++; Me.Gun[Cur]++; UsedByGun[Cur]++; V3 o = Eye, d0 = View; double sp = SpreadNow; bool any = false, head = false; var seen = new HashSet<int>(); double dealt = 0; int kills = Kills;
-            for (int k = 0; k < g.Pellets; k++)
+            var g = G; Mag[Cur]--; FireT = 60 / g.Rpm; Fired++; Me.Shots++; Me.Gun[Cur]++; UsedByGun[Cur]++; V3 o = Eye, d0 = View; double sp = SpreadNow; bool counted = false; bool any = false, head = false; var seen = new HashSet<int>(); double dealt = 0; ShotN++;
+            for (int k = 0; k < g.Pellets && !_mute; k++)
             {
-                V3 d = Jit(d0, sp); V3 n; double wall = W.Ray(o, d, 140, out n), end = wall; int left = 1 + Lv("pierce") + (Cur == 4 ? 1 : 0); var done = new HashSet<int>(); while (left-- > 0) { bool hd; bool shield; double t; var u = Cast(o, d, wall, done, out t, out hd, out shield); if (u == null) break; done.Add(u.Id); V3 at = o + d * t; if (shield) { end = t; Cue("block", at, 0, 0, d); any = true; break; } double fall = t <= g.Fall0 ? 1 : t >= g.Fall1 ? 0.45 : 1 - 0.55 * (t - g.Fall0) / (g.Fall1 - g.Fall0), dm = g.Dmg * fall * (1 + 0.15 * Lv("ap")) * (hd ? g.Head * (1 + 0.4 * Lv("head")) : 1); if (u.Hp <= 0) continue; any = true; head |= hd; dealt += dm; if (seen.Add(u.Id)) Cue(hd ? "hithead" : "hit", at, dm, (int)u.Kind, d); else Cue("bit", at, dm, (int)u.Kind, d); Damage(u, dm, hd, d); if (left <= 0) end = t; }
+                V3 d = Jit(d0, sp); V3 n; double wall = W.Ray(o, d, 140, out n), end = wall; int left = 1 + Lv("pierce") + (Cur == 4 ? 1 : 0); var done = new HashSet<int>(); while (left-- > 0) { bool hd; bool shield; double t; var u = Cast(o, d, wall, done, out t, out hd, out shield); if (u == null) break; done.Add(u.Id); V3 at = o + d * t; if (shield) { end = t; Cue("block", at, 0, 0, d); any = true; break; } double fall = t <= g.Fall0 ? 1 : t >= g.Fall1 ? 0.45 : 1 - 0.55 * (t - g.Fall0) / (g.Fall1 - g.Fall0), dm = g.Dmg * fall * (1 + 0.15 * Lv("ap")) * (hd ? g.Head * (1 + 0.4 * Lv("head")) : 1); if (u.Hp <= 0) continue; any = true; head |= hd; dealt += dm; if (seen.Add(u.Id)) Cue(hd ? "hithead" : "hit", at, dm, (int)u.Kind, d); else Cue("bit", at, dm, (int)u.Kind, d); Wound(u, dm, hd, d, false, !counted); counted = true; if (left <= 0) end = t; }
                 if (end >= wall && wall < 139) Cue("spark", o + d * wall, k, 0, n); Cue("trace", o + d * end, k, Cur, d);
             }
-            if (any) { Hit++; Me.Hits++; } Cue("shot", o, dealt, Cur, d0); double kk = g.Kick * Math.PI / 180 * (1 - 0.35 * AimK); KickP += kk * (0.9 + 0.2 * _r.D()); KickY += kk * (_r.D() - 0.5) * 0.7; Spread = Math.Min(g.Hip * 1.1 + 1.2, Spread + g.Hip * (g.Auto ? 0.16 : 0.5)); if (Mag[Cur] == 0 && Res[Cur] != 0) _buf = 0;
+            if (any && !Far) { Hit++; Me.Hits++; } Cue("shot", o, dealt, Cur, d0); double kk = g.Kick * Math.PI / 180 * (1 - 0.35 * AimK); KickP += kk * (0.9 + 0.2 * Fix(ShotN, 1)); KickY += kk * (Fix(ShotN, 2) - 0.5) * 0.7; Spread = Math.Min(g.Hip * 1.1 + 1.2, Spread + g.Hip * (g.Auto ? 0.16 : 0.5)); if (Mag[Cur] == 0 && Res[Cur] != 0) _buf = 0;
         }
         /// <summary>광선에 먼저 닿는 봇</summary>
         Unit Cast(V3 o, V3 d, double max, HashSet<int> skip, out double best, out bool head, out bool shield)
@@ -106,7 +107,7 @@ namespace NowPlay
         static bool Sph(V3 o, V3 d, V3 c, double r, out double t) { V3 q = o - c; double b = q.Dot(d), k = q.Dot(q) - r * r, h = b * b - k; t = 0; if (h < 0) return false; t = -b - Math.Sqrt(h); if (t < 0) t = 0; return b < 0 || k < 0; }
         /// <summary>세로로 선 알약 모양</summary>
         static bool Cap(V3 o, V3 d, V3 foot, double z0, double z1, double r, out double t) { t = 1e9; double ox = o.X - foot.X, oy = o.Y - foot.Y, a = d.X * d.X + d.Y * d.Y, b = ox * d.X + oy * d.Y, c = ox * ox + oy * oy - r * r, h = b * b - a * c; bool ok = false; if (a > 1e-9 && h >= 0) { double q = (-b - Math.Sqrt(h)) / a; double z = o.Z + d.Z * q - foot.Z; if (q >= 0 && z >= z0 && z <= z1) { t = q; ok = true; } } double s; if (Sph(o, d, foot + new V3(0, 0, z0), r, out s) && s < t) { t = s; ok = true; } if (Sph(o, d, foot + new V3(0, 0, z1), r, out s) && s < t) { t = s; ok = true; } return ok; }
-        void Slash() { V3 f = View; Unit b = null; double bd = 2.7; foreach (var u in Foes) { V3 q = u.Mid - Eye; double d = q.Len; if (d < bd + u.Def.R && (q.Norm.Dot(f) > 0.55 || d < 1.1)) { bd = d; b = u; } } if (b != null) { V3 at = b.Mid; Cue("hit", at, 70, (int)b.Kind, f); b.S = b.Kind == Foe.Echo || b.S == St2.Spawn ? b.S : St2.Stun; b.T = b.S == St2.Stun ? 0.5 : b.T; b.V = b.V + new V3(f.X, f.Y, 0) * 5; Damage(b, 70, false, f); Hit++; Fired++; } else { V3 n; double t = W.Ray(Eye, f, 2, out n); if (t < 2) Cue("spark", Eye + f * t, 0, 0, n); } }
+        void Slash() { if (_mute) return; V3 f = View; Unit b = null; double bd = 2.7; foreach (var u in Foes) { V3 q = u.Mid - Eye; double d = q.Len; if (d < bd + u.Def.R && (q.Norm.Dot(f) > 0.55 || d < 1.1)) { bd = d; b = u; } } if (b != null) { V3 at = b.Mid; Cue("hit", at, 70, (int)b.Kind, f); Wound(b, 70, false, f, true, true); if (!Far) Hit++; Fired++; } else { V3 n; double t = W.Ray(Eye, f, 2, out n); if (t < 2) Cue("spark", Eye + f * t, 0, 0, n); } }
 
         public void Damage(Unit u, double dm, bool head, V3 dir)
         {
@@ -118,33 +119,38 @@ namespace NowPlay
         }
         public void Hurt(double dm, V3 from, bool fall = false)
         {
-            if (Dead || Won || Hover > 0 && !fall) return; if (DashT > 0 && !fall) dm *= 0.3; if (!fall) dm *= Dmg; Hp -= dm; Taken += dm; HurtT = 0; Combo = Math.Max(0, Combo - 1); Cue("hurt", from, dm); if (Hp > 0) return; if (Guard) { Guard = false; Hp = 30; Cue("guard", P); return; } if (St.Goal == Goal.Lesson && WaveN == 0) { Hp = 50; return; } Hp = 0; Dead = true; Lost = true; Phase = "lost"; PhaseT = 0; V = new V3(0, 0, 2); Cue("dead", P);
+            if (Remote || Dead || Won || Hover > 0 && !fall) return; bool act = _acting; _acting = false; try { Hurt2(dm, from, fall); } finally { _acting = act; }
         }
-        void Boom(V3 p, bool mine) { double rad = mine ? 5 * (1 + 0.25 * Lv("nade")) : 4.2; Cue("boom", p, rad); if (mine) foreach (var u in Foes.ToArray()) { double d = (u.Mid - p).Len - 0.4; if (d > rad || u.S == St2.Spawn && u.T > 0.25) continue; if (d > 1.5 && !W.Sees(p + new V3(0, 0, 0.3), u.Mid)) continue; double dm = 130 * (1 - 0.75 * Math.Max(0, d) / rad) * (u.Kind == Foe.Echo ? 0.7 : 1); V3 k = (u.Mid - p).Norm; u.V = u.V + new V3(k.X, k.Y, 0) * 6; if (u.Kind == Foe.Shield) { u.Open = 1.4; u.S = St2.Stun; u.T = 0.8; } Cue("hit", u.Mid, dm, (int)u.Kind, k); Damage(u, dm, false, k); } else { double d = (Eye + new V3(0, 0, -0.6) - p).Len; if (d < rad && W.Sees(p + new V3(0, 0, 0.3), Eye)) Hurt(42 * (1 - 0.7 * d / rad), p); } }
+        void Hurt2(double dm, V3 from, bool fall)
+        {
+             if (DashT > 0 && !fall) dm *= 0.3; if (!fall) dm *= Dmg; Hp -= dm; Taken += dm; HurtT = 0; Combo = Math.Max(0, Combo - 1); Cue("hurt", from, dm); if (Hp > 0) return; if (Guard) { Guard = false; Hp = 30; Cue("guard", P); return; } if (St.Goal == Goal.Lesson && WaveN == 0) { Hp = 50; return; } Hp = 0; Dead = true; Offer = null; V = new V3(0, 0, 2); Cue("dead", P); if (AnyAlive) return; Lost = true; Phase = "lost"; PhaseT = 0;
+        }
+        void Boom(V3 p, bool mine, int who) { if (mine) Use(who); double rad = mine ? 5 * (1 + 0.25 * Lv("nade")) : 4.2; Cue("boom", p, rad); if (mine) foreach (var u in Foes.ToArray()) { double d = (u.Mid - p).Len - 0.4; if (d > rad || u.S == St2.Spawn && u.T > 0.25) continue; if (d > 1.5 && !W.Sees(p + new V3(0, 0, 0.3), u.Mid)) continue; double dm = 130 * (1 - 0.75 * Math.Max(0, d) / rad) * (u.Kind == Foe.Echo ? 0.7 : 1); V3 k = (u.Mid - p).Norm; u.V = u.V + new V3(k.X, k.Y, 0) * 6; if (u.Kind == Foe.Shield) { u.Open = 1.4; u.S = St2.Stun; u.T = 0.8; } Cue("hit", u.Mid, dm, (int)u.Kind, k); Damage(u, dm, false, k); } else Party(i => { double d = (Eye + new V3(0, 0, -0.6) - p).Len; if (d < rad && W.Sees(p + new V3(0, 0, 0.3), Eye)) Hurt(42 * (1 - 0.7 * d / rad), p); }); Use(Local); }
 
         void Projectiles()
         {
-            V3 a = P + new V3(0, 0, 0.35), b = P + new V3(0, 0, 1.6); foreach (var s in Shots)
+            foreach (var s in Shots)
             {
-                s.Old = s.P; double sp = s.V.Len * Dt; V3 d = s.V.Norm, n; s.Life -= Dt; double t = W.Ray(s.P, d, sp, out n); if (t < sp) { s.Dead = true; Cue("zap", s.P + d * t, 0, 0, n); continue; } s.P = s.P + d * sp; if (s.Life <= 0) { s.Dead = true; continue; } if (Dead) continue;
-                V3 q = s.P - a; double z = Mth.Clamp(q.Z, 0, 1.25); q.Z -= z; if (q.Len < 0.36) { s.Dead = true; Hurt(s.Dmg, s.P - s.V * 0.3); } else if (q.Len < 1.1 && s.Life < 90) { s.Life = Math.Min(s.Life, 3); if (s.Size > 0) { Cue("whiz", s.P); s.Size = -s.Size; } }
-            } Shots.RemoveAll(s => s.Dead);
-            foreach (var g in Bombs) { g.T -= Dt; g.Spin += Dt * 9; g.V.Z -= 20 * Dt; double sp = g.V.Len * Dt; V3 d = g.V.Norm, n; double t = W.Ray(g.P, d, sp + 0.12, out n); if (t < sp + 0.12) { double k = g.V.Dot(n); if (k < -2) Cue("bounce", g.P, -k); g.V = (g.V - n * (k * 1.45)) * 0.62; g.P = g.P + n * 0.02; } else g.P = g.P + d * sp; if (g.Mine) foreach (var u in Foes) if (u.S != St2.Spawn && (u.Mid - g.P).Len < 0.75 + (u.Kind == Foe.Echo ? 0.1 : 0)) g.T = 0; if (g.T <= 0) Boom(g.P, g.Mine); } Bombs.RemoveAll(g => g.T <= 0 || g.P.Z < -12);
-            foreach (var d in Drops) { d.T += Dt; double fl = W.Ground(d.P.X, d.P.Y, 0.1, d.P.Z + 0.6) + 0.45; d.Vz -= 14 * Dt; d.P.Z += d.Vz * Dt; if (d.P.Z < fl) { d.P.Z = fl; d.Vz = 0; } V3 q = P + new V3(0, 0, 0.7) - d.P; double l = q.Len; if (Dead || l > 3.4 || d.T < 0.25) continue; if (d.Kind == 1 && Hp >= HpMax || d.Kind == 2 && Nades >= NadeMax || d.Kind == 0 && !NeedAmmo()) continue; d.P = d.P + q.Norm * Math.Min(l, 11 * Dt); if (l < 0.75) { d.T = 1e9; if (d.Kind == 1) Hp = Math.Min(HpMax, Hp + 30); else if (d.Kind == 2) Nades++; else for (int i = 0; i < 5; i++) if (Own[i] && Def.Guns[i].Max > 0) Res[i] = Math.Min(Def.Guns[i].Max, Res[i] + (int)Math.Ceiling(Def.Guns[i].Mag * (i == Cur ? 0.9 : 0.5))); Cue("pick", d.P, 0, d.Kind); } } Drops.RemoveAll(d => d.T > 40 || d.P.Z < -12);
+                s.Old = s.P; double sp = s.V.Len * Dt; V3 d = s.V.Norm, n; s.Life -= Dt; double t = W.Ray(s.P, d, sp, out n); if (t < sp) { s.Dead = true; Cue("zap", s.P + d * t, 0, 0, n); continue; } s.P = s.P + d * sp; if (s.Life <= 0) { s.Dead = true; continue; }
+                for (int h = 0; h < Heroes.Count && !s.Dead; h++) { V3 q = s.P - At(h) - new V3(0, 0, 0.35); if (q.Len > 3 || Heroes[h].Gone) continue; Use(h); if (Dead) continue; double z = Mth.Clamp(q.Z, 0, 1.25); q.Z -= z; if (q.Len < 0.36) { s.Dead = true; Hurt(s.Dmg, s.P - s.V * 0.3); } else if (q.Len < 1.1 && s.Life < 90) { s.Life = Math.Min(s.Life, 3); if (s.Size > 0) { Cue("whiz", s.P); s.Size = -s.Size; } } }
+            } Use(Local); Shots.RemoveAll(s => s.Dead);
+            foreach (var g in Bombs) { g.T -= Dt; g.Spin += Dt * 9; g.V.Z -= 20 * Dt; double sp = g.V.Len * Dt; V3 d = g.V.Norm, n; double t = W.Ray(g.P, d, sp + 0.12, out n); if (t < sp + 0.12) { double k = g.V.Dot(n); if (k < -2) Cue("bounce", g.P, -k); g.V = (g.V - n * (k * 1.45)) * 0.62; g.P = g.P + n * 0.02; } else g.P = g.P + d * sp; if (g.Mine) foreach (var u in Foes) if (u.S != St2.Spawn && (u.Mid - g.P).Len < 0.75 + (u.Kind == Foe.Echo ? 0.1 : 0)) g.T = 0; if (g.T <= 0) Boom(g.P, g.Mine, g.Who); } Bombs.RemoveAll(g => g.T <= 0 || g.P.Z < -12);
+            foreach (var d in Drops) { d.T += Dt; double fl = W.Ground(d.P.X, d.P.Y, 0.1, d.P.Z + 0.6) + 0.45; d.Vz -= 14 * Dt; d.P.Z += d.Vz * Dt; if (d.P.Z < fl) { d.P.Z = fl; d.Vz = 0; } for (int h = 0; h < Heroes.Count && d.T < 1e8; h++) { if (Heroes[h].Gone) continue; Use(h); V3 q = P + new V3(0, 0, 0.7) - d.P; double l = q.Len; if (Dead || l > 3.4 || d.T < 0.25) continue; if (d.Kind == 1 && Hp >= HpMax || d.Kind == 2 && Nades >= NadeMax || d.Kind == 0 && !NeedAmmo()) continue; d.P = d.P + q.Norm * Math.Min(l, 11 * Dt); if (l < 0.75) { d.T = 1e9; if (d.Kind == 1) Hp = Math.Min(HpMax, Hp + 30); else if (d.Kind == 2) Nades++; else for (int i = 0; i < 5; i++) if (Own[i] && Def.Guns[i].Max > 0) Res[i] = Math.Min(Def.Guns[i].Max, Res[i] + (int)Math.Ceiling(Def.Guns[i].Mag * (i == Cur ? 0.9 : 0.5))); Cue("pick", d.P, 0, d.Kind); } } } Use(Local); Drops.RemoveAll(d => d.T > 40 || d.P.Z < -12);
         }
         bool NeedAmmo() { for (int i = 0; i < 5; i++) if (Own[i] && Def.Guns[i].Max > 0 && Res[i] < Def.Guns[i].Max) return true; return false; }
 
         // ── 진행 ──
-        void SetMap(string m, bool instant) { Map = m; W.Morph(World.Parse(Def.Maps[m]), instant, P.X, P.Y); _flowT = 0; if (instant) return; Drops.Clear(); Shots.Clear(); Cue("morph", P); double z = W.ToAt(P.X, P.Y); if (z <= World.Void || z > 2.6 || Dead) { V3 q = Near(P); Cue("warp", q); P = new V3(q.X, q.Y, Math.Max(P.Z, q.Z)); Hover = 3; V = default(V3); } Safe = new V3(P.X, P.Y, W.ToAt(P.X, P.Y)); }
+        void SetMap(string m, bool instant) { Map = m; W.Morph(World.Parse(Def.Maps[m]), instant, P.X, P.Y); _flowT = 0; if (instant) return; MapN++; MapAt = P; Drops.Clear(); Shots.Clear(); Cue("morph", P); Party(i => Settle()); }
+        void Settle() { double z = W.ToAt(P.X, P.Y); if (z <= World.Void || z > 2.6 || Dead) { V3 q = Near(P); Cue("warp", q); P = new V3(q.X, q.Y, Math.Max(P.Z, q.Z)); Hover = 3; V = default(V3); } Safe = new V3(P.X, P.Y, W.ToAt(P.X, P.Y)); }
         void Queue(string s) { foreach (var t in s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) { int n = int.Parse(t.Substring(1)); Foe k = "TRGSDNE".IndexOf(t[0]) is int i && i >= 0 ? (Foe)i : Foe.Runner; if (k == Foe.Echo) n = 1; else if (Diff == 0) n = Math.Max(1, (int)Math.Round(n * 0.8)); else if (Diff == 2) n = (int)Math.Ceiling(n * 1.3); for (int q = 0; q < n; q++) _pre.Add(k); } while (_pre.Count > 0) { int j = _r.Int(_pre.Count); _queue.Enqueue(_pre[j]); _pre.RemoveAt(j); } } readonly List<Foe> _pre = new List<Foe>();
-        public int Left => _queue.Count + Foes.Count(u => u.Kind != Foe.Target);
+        public int Left => (Remote ? NetQ : _queue.Count) + Foes.Count(u => u.Kind != Foe.Target);
         void Refill() { Nades = Math.Min(NadeMax, Nades + 1 + 2 * Lv("nade")); Guard = Lv("guard") > 0; for (int i = 0; i < 5; i++) if (Own[i] && Def.Guns[i].Max > 0) Res[i] = Math.Max(Res[i], Def.Guns[i].Give); Hp = Math.Min(HpMax, Hp + 40); }
         void Direct()
         {
-            if (Dead) return; if (Ending) { PhaseT += 0; if (PhaseT > 2 && new V3(P.X, P.Y, 0).Len < 2.3 && P.Z < 3) { Won = true; Ending = false; Phase = "won"; PhaseT = 0; Cue("exit", P); } return; } if (Won) return;
+            if (Lost) return; if (Ending) { PhaseT += 0; if (PhaseT > 2 && new V3(P.X, P.Y, 0).Len < 2.3 && P.Z < 3) { Won = true; Ending = false; Phase = "won"; PhaseT = 0; Cue("exit", P); } return; } if (Won) return;
             if (Phase == "lesson") { Lessons(); return; }
             if (Phase == "ready" && PhaseT > 1.4) { NextWave(); return; }
-            if (Phase == "rest") { if (!W.Moving && Offer == null && PhaseT > Rest) NextWave(); return; }
+            if (Phase == "rest") { if (Multi && PhaseT > 25) Party(i => { if (Offer != null) Pick(_r.Int(Offer.Length)); }); if (!W.Moving && !Offering && PhaseT > Rest) NextWave(); return; }
             if (Phase != "fight") return;
             // 나오게 하기
             if ((_spawnT -= Dt) <= 0 && _queue.Count > 0 && Foes.Count < _alive && !W.Moving) { _spawnT = 0.35 + 0.5 * _r.D(); Spawn(_queue.Dequeue()); }
@@ -156,20 +162,20 @@ namespace NowPlay
         }
         void NextWave()
         {
-            WaveN++; Phase = "fight"; PhaseT = 0; _spawnT = 0.6; _alive = 7 + Diff * 2; if (WaveN > 0 || St.Goal != Goal.Clear) Refill(); Cue("wave", P, WaveN);
-            if (St.Goal == Goal.Endless) { int n = WaveN + 1; double b = 5 + n * 2.0 + n * n * 0.07; _alive = Math.Min(16, 7 + n / 3 + Diff * 2); while (b > 0) { double q = _r.D(); Foe k = n >= 5 && q < 0.10 ? Foe.Sniper : n >= 4 && q < 0.24 ? Foe.Shield : n >= 3 && q < 0.42 ? Foe.Drone : n >= 2 && q < 0.70 ? Foe.Gunner : Foe.Runner; b -= k == Foe.Runner ? 1 : k == Foe.Gunner ? 1.4 : k == Foe.Drone ? 1.5 : 2.3; _queue.Enqueue(k); } return; }
+            WaveN++; Phase = "fight"; PhaseT = 0; _spawnT = 0.6; _alive = 7 + Diff * 2; if (WaveN > 0 || St.Goal != Goal.Clear) Party(i => Refill()); Cue("wave", P, WaveN);
+            if (St.Goal == Goal.Endless) { int n = WaveN + 1; double b = (5 + n * 2.0 + n * n * 0.07) * (1 + 0.6 * (Here - 1)); _alive = Math.Min(16 + 3 * (Here - 1), 7 + n / 3 + Diff * 2 + 3 * (Here - 1)); while (b > 0) { double q = _r.D(); Foe k = n >= 5 && q < 0.10 ? Foe.Sniper : n >= 4 && q < 0.24 ? Foe.Shield : n >= 3 && q < 0.42 ? Foe.Drone : n >= 2 && q < 0.70 ? Foe.Gunner : Foe.Runner; b -= k == Foe.Runner ? 1 : k == Foe.Gunner ? 1.4 : k == Foe.Drone ? 1.5 : 2.3; _queue.Enqueue(k); } return; }
             var w = St.Waves[Math.Min(WaveN, St.Waves.Length - 1)]; SayL(w.Say); if (w.Foes != "") Queue(w.Foes); if (St.Goal == Goal.Zone) { ZoneR = 30; ZoneT = ZoneT <= 0 ? 150 : ZoneT; _ringT = 9; }
         }
         void EndWave()
         {
             Cue("clear", P, WaveN); if (St.Goal != Goal.Endless && WaveN + 1 >= St.Waves.Length) { Win(); return; } Phase = "rest"; PhaseT = 0; Rest = 2.2; Score += St.Goal == Goal.Endless ? 200 * (WaveN + 1) : 300;
-            if (St.Goal == Goal.Endless) { int n = WaveN + 1; if (n == 1) Give(2); else if (n == 3) Give(3); else if (n == 5) Give(4); var pool = Def.Augs.Where(a => Lv(a.Id) < a.Max).ToList(); var o = new List<Aug>(); while (o.Count < 3 && pool.Count > 0) { int i = _r.Int(pool.Count); o.Add(pool[i]); pool.RemoveAt(i); } if (o.Count > 0) { Offer = o.ToArray(); Cue("offer"); } if (n % 2 == 0) { string m; do m = Def.EndlessMaps[_r.Int(Def.EndlessMaps.Length)]; while (m == Map); SetMap(m, false); } }
+            if (St.Goal == Goal.Endless) { int n = WaveN + 1; Revive(); Party(h => { if (n == 1) Give(2); else if (n == 3) Give(3); else if (n == 5) Give(4); var pool = Def.Augs.Where(a => Lv(a.Id) < a.Max).ToList(); var o = new List<Aug>(); while (o.Count < 3 && pool.Count > 0) { int i = _r.Int(pool.Count); o.Add(pool[i]); pool.RemoveAt(i); } if (o.Count > 0) { Offer = o.ToArray(); Cue("offer"); } }); if (n % 2 == 0) { string m; do m = Def.EndlessMaps[_r.Int(Def.EndlessMaps.Length)]; while (m == Map); SetMap(m, false); } }
             else { string m = St.Waves[WaveN + 1].Map; if (m != Map) SetMap(m, false); }
         }
-        void Give(int g) { if (Own[g]) return; Grant(g, true); Cue("newgun", P, 0, g); SayL("새 총을 지급합니다: " + Def.Guns[g].Name, "New weapon issued: " + Def.Guns[g].Name); }
+        void Give(int g) { if (Own[g]) return; Grant(g, true); Cue("newgun", P, 0, g); if (_cur == Local) SayL("새 무기를 지급합니다: " + Def.Guns[g].Name, "New weapon issued: " + Def.Guns[g].Name); }
         public void Pick(int i)
         {
-            if (Offer == null || i < 0 || i >= Offer.Length) return; var a = Offer[i]; Offer = null; PhaseT = 0; Rest = 1.6; Augs[a.Id] = Lv(a.Id) + 1; Cue("aug"); if (a.Id == "hp") { HpMax += 30; Hp += 30; } if (a.Id == "dash") { DashMax++; DashN++; } if (a.Id == "mag") for (int k = 0; k < 5; k++) if (Own[k]) Mag[k] = MagMax(k); if (a.Id == "nade") NadeMax += 2; if (a.Id == "guard") Guard = true;
+            if (Offer == null || i < 0 || i >= Offer.Length) return; if (Remote) { WantPick = i; Offer = null; return; } var a = Offer[i]; Offer = null; PhaseT = 0; Rest = 1.6; Augs[a.Id] = Lv(a.Id) + 1; Cue("aug"); if (a.Id == "hp") { HpMax += 30; Hp += 30; } if (a.Id == "dash") { DashMax++; DashN++; } if (a.Id == "mag") for (int k = 0; k < 5; k++) if (Own[k]) Mag[k] = MagMax(k); if (a.Id == "nade") NadeMax += 2; if (a.Id == "guard") Guard = true;
         }
         void Win() { Phase = "won"; PhaseT = 0; Won = true; if (St.Par > 0 && St.Goal != Goal.Zone) Score += (int)(Math.Max(0, St.Par * 1.5 - Time) * 10); Score += (int)Math.Max(0, 1500 - Taken * 5); if (St.Goal == Goal.Zone) Score += 1000; Cue("won", P); }
         public string Rank { get { if (!Won) return "—"; double q = 0; q += Taken < 60 ? 2 : Taken < 160 ? 1 : 0; q += St.Goal == Goal.Zone ? (Kills >= 30 ? 2 : Kills >= 18 ? 1 : 0) : Time < St.Par ? 2 : Time < St.Par * 1.5 ? 1 : 0; q += Fired > 0 && Hit >= Fired * 0.45 ? 1 : 0; q -= Retries; return q >= 4 && Retries == 0 ? "S" : q >= 3 ? "A" : q >= 1 ? "B" : "C"; } }
@@ -179,35 +185,35 @@ namespace NowPlay
             Action<string, string> next = (k, e) => { Lesson++; LessonGot = 0; PhaseT = 0; Says.Clear(); Now = null; SayL(k, e); Cue("lesson", P, Lesson); }; Action<double, double> tgt = (x, y) => { Foes.Add(new Unit { Id = ++_id, Kind = Foe.Target, Def = Def.Foes[0], Hp = 20, Max = 20, P = new V3(x, y, W.At(x, y)), Yaw = Math.PI, S = St2.Move, T = 0 }); _targets++; };
             switch (Lesson)
             {
-                case 0: if (_moved > 7) next("좋습니다. 앞의 낮은 벽을 뛰어넘으세요.", "Good. Now jump over the low wall ahead."); break;
-                case 1: if (P.Y > World.Pos(15) - 0.6) { next("표적 네 개를 쏘세요. 다 쏘면 자동으로 다시 채웁니다.", "Shoot the four targets. The gun reloads by itself when empty."); LessonNeed = 4; tgt(-7, World.Pos(19)); tgt(-2.5, World.Pos(17)); tgt(3, World.Pos(19)); tgt(7.5, World.Pos(17)); } break;
-                case 2: if (_targets == 0) { next("조준하고 먼 표적 두 개의 가운데를 맞히세요.", "Aim down sights and hit the centre of two far targets."); LessonNeed = 2; tgt(-5, World.Pos(26)); tgt(5, World.Pos(26)); } break;
-                case 3: if (_targets == 0) { next("대시로 총알을 피할 수 있습니다. 한 번 써 보세요.", "You can dodge bullets with a dash. Try it."); _lDash = Me.Dash; } break;
+                case 0: if (_moved > 7) next("좋습니다. 앞에 있는 낮은 벽을 점프로 넘으세요.", "Good. Now jump over the low wall ahead."); break;
+                case 1: if (P.Y > World.Pos(15) - 0.6) { next("표적 네 개를 맞히세요. 탄창이 비면 자동으로 재장전합니다.", "Shoot the four targets. The gun reloads by itself when empty."); LessonNeed = 4; tgt(-7, World.Pos(19)); tgt(-2.5, World.Pos(17)); tgt(3, World.Pos(19)); tgt(7.5, World.Pos(17)); } break;
+                case 2: if (_targets == 0) { next("조준한 상태로 멀리 있는 표적 두 개의 중앙을 맞히세요.", "Aim down sights and hit the centre of two far targets."); LessonNeed = 2; tgt(-5, World.Pos(26)); tgt(5, World.Pos(26)); } break;
+                case 3: if (_targets == 0) { next("대시로 총알을 피할 수 있습니다. 한 번 사용해 보세요.", "You can dodge bullets with a dash. Try it."); _lDash = Me.Dash; } break;
                 case 4: if (Me.Dash > _lDash) { next("모여 있는 표적에 수류탄을 던지세요.", "Throw a grenade at the cluster of targets."); LessonNeed = 3; Nades = Math.Max(Nades, 3); tgt(-1.4, World.Pos(23)); tgt(0, World.Pos(23) + 1); tgt(1.4, World.Pos(23)); } break;
-                case 5: if (Nades == 0 && Bombs.Count == 0 && _targets > 0) Nades = 1; if (_targets == 0) { next("이제 진짜 봇입니다.", "Now for real bots."); Phase = "rest"; Rest = 2.5; PhaseT = 0; WaveN = 0; Nades = 2; SetMap("yard", false); } break;
+                case 5: if (Nades == 0 && Bombs.Count == 0 && _targets > 0) Nades = 1; if (_targets == 0) { next("이제 실전입니다. 봇을 상대하세요.", "Now for real bots."); Phase = "rest"; Rest = 2.5; PhaseT = 0; WaveN = 0; Nades = 2; SetMap("yard", false); } break;
             }
         } double _lDash;
         void Zone()
         {
             ZoneT -= Dt; if (ZoneT <= 0) { foreach (var u in Foes.ToArray()) { Cue("kill", u.Mid, 0, (int)u.Kind); } Foes.Clear(); _queue.Clear(); Win(); return; }
-            if (!W.Moving && (_ringT -= Dt) <= 0) { if (ZoneR > 9) { if (ZoneR > 29) ZoneR = 23; ZoneR -= 3.1; _ringT = 7.5 - Diff * 0.6; Cue("zonewarn", P, ZoneR); if (!_warnedZone) { _warnedZone = true; SayL("바깥쪽 바닥이 떨어집니다. 안쪽으로 가세요.", "The outer floor is about to fall. Move inward."); } for (int i = 0; i < World.N; i++) for (int j = 0; j < World.N; j++) if (W.To[i, j] > World.Void && Math.Sqrt(World.Pos(i) * World.Pos(i) + World.Pos(j) * World.Pos(j)) > ZoneR) W.Warn[i, j] = 3; } else { _mapN++; ZoneR = 30; _ringT = 9; var m = St.Waves[_mapN % St.Waves.Length].Map; SayL("전투장을 다시 만듭니다.", "Rebuilding the arena."); foreach (var u in Foes) Cue("warp", u.P); Foes.Clear(); SetMap(m, false); Refill(); } }
+            if (!W.Moving && (_ringT -= Dt) <= 0) { if (ZoneR > 9) { if (ZoneR > 29) ZoneR = 23; ZoneR -= 3.1; _ringT = 7.5 - Diff * 0.6; Cue("zonewarn", P, ZoneR); if (!_warnedZone) { _warnedZone = true; SayL("바깥쪽 바닥이 무너집니다. 안쪽으로 이동하세요.", "The outer floor is about to fall. Move inward."); } for (int i = 0; i < World.N; i++) for (int j = 0; j < World.N; j++) if (W.To[i, j] > World.Void && Math.Sqrt(World.Pos(i) * World.Pos(i) + World.Pos(j) * World.Pos(j)) > ZoneR) W.Warn[i, j] = 3; } else { _mapN++; ZoneR = 30; _ringT = 9; var m = St.Waves[_mapN % St.Waves.Length].Map; SayL("전장을 다시 구성합니다.", "Rebuilding the arena."); foreach (var u in Foes) Cue("warp", u.P); Foes.Clear(); SetMap(m, false); Refill(); } }
             for (int i = 0; i < World.N; i++) for (int j = 0; j < World.N; j++) if (W.Warn[i, j] > 0 && (W.Warn[i, j] -= Dt) <= 0) { W.Warn[i, j] = 0; W.Fall(i, j); if (_r.Hit(0.12)) Cue("fall", new V3(World.Pos(i), World.Pos(j), 0)); }
             double el = 150 - ZoneT; int cap = (int)(4 + el / 25) + Diff; _alive = cap; if (_queue.Count == 0 && Foes.Count < cap && !W.Moving && (_sp2 -= Dt) <= 0) { _sp2 = 1.1; double q = _r.D(); _queue.Enqueue(el > 60 && q < 0.12 ? Foe.Shield : el > 35 && q < 0.32 ? Foe.Drone : q < 0.62 ? Foe.Gunner : Foe.Runner); }
         } double _sp2; int _mapN;
         void DoNodes()
         {
-            foreach (var n in Nodes) { n.On = !n.Done && new V3(P.X - n.P.X, P.Y - n.P.Y, 0).Len < 3.9 && Math.Abs(P.Z - n.P.Z) < 2.5; n.Fight = n.On && Foes.Any(u => u.Kind != Foe.Drone && u.S != St2.Spawn && new V3(u.P.X - n.P.X, u.P.Y - n.P.Y, 0).Len < 3.6); if (n.On && !n.Fight) { double o = n.Got; n.Got += Dt / 13; if ((int)(o * 13) != (int)(n.Got * 13)) Cue("tick", n.P, n.Got); if (n.Got >= 1) { n.Done = true; n.Got = 1; Score += 800; Cue("node", n.P); int k = Nodes.Count(z => z.Done); Refill(); if (k == 1) SayL("장치 " + n.Name + " 를 지웠습니다. 저격 봇이 깨어납니다.", "Recorder " + n.Name + " erased. Sniper bots are waking."); else if (k == 2) SayL("두 개째. 봇이 더 빨리 나옵니다.", "Two down. They will come faster."); } } }
-            int d = Nodes.Count(z => z.Done); if (d == 3) { _queue.Clear(); if (!_nodeSaid) { _nodeSaid = true; SayL("모두 지웠습니다. 남은 봇을 정리하세요.", "All erased. Clear out the rest."); } if (Foes.Count == 0) Win(); return; }
+            foreach (var n in Nodes) { n.On = !n.Done && new V3(P.X - n.P.X, P.Y - n.P.Y, 0).Len < 3.9 && Math.Abs(P.Z - n.P.Z) < 2.5; n.Fight = n.On && Foes.Any(u => u.Kind != Foe.Drone && u.S != St2.Spawn && new V3(u.P.X - n.P.X, u.P.Y - n.P.Y, 0).Len < 3.6); if (n.On && !n.Fight) { double o = n.Got; n.Got += Dt / 13; if ((int)(o * 13) != (int)(n.Got * 13)) Cue("tick", n.P, n.Got); if (n.Got >= 1) { n.Done = true; n.Got = 1; Score += 800; Cue("node", n.P); int k = Nodes.Count(z => z.Done); Refill(); if (k == 1) SayL("기록 장치 " + n.Name + "의 기록을 지웠습니다. 저격 봇이 활성화됩니다.", "Recorder " + n.Name + " erased. Sniper bots are waking."); else if (k == 2) SayL("두 번째 기록을 지웠습니다. 이제 봇이 더 빨리 나타납니다.", "Two down. They will come faster."); } } }
+            int d = Nodes.Count(z => z.Done); if (d == 3) { _queue.Clear(); if (!_nodeSaid) { _nodeSaid = true; SayL("모든 기록을 지웠습니다. 남은 봇을 처치하세요.", "All erased. Clear out the rest."); } if (Foes.Count == 0) Win(); return; }
             int cap = 5 + d * 2 + Diff; _alive = cap; if (_queue.Count == 0 && Foes.Count < cap && (_sp2 -= Dt) <= 0) { _sp2 = 1.7 - 0.35 * d; double q = _r.D(); int sn = Foes.Count(u => u.Kind == Foe.Sniper); _queue.Enqueue(d > 0 && q < 0.16 && sn < 2 ? Foe.Sniper : q < 0.28 ? Foe.Drone : q < 0.42 && Foes.Count(u => u.Kind == Foe.Shield) < 2 ? Foe.Shield : q < 0.72 ? Foe.Gunner : Foe.Runner); }
         }
 
         void Spawn(Foe k)
         {
-            var d = Def.Foes[(int)k]; V3 best = default(V3); double bs = -1e9; for (int n = 0; n < 70; n++)
+            if (Multi) Use(AnyHero()); var d = Def.Foes[(int)k]; V3 best = default(V3); double bs = -1e9; for (int n = 0; n < 70; n++)
             {
-                int i = _r.Int(World.N), j = _r.Int(World.N); double z = W.To[i, j]; if (z <= World.Void || z > (k == Foe.Sniper ? 2.6 : 2.2) || W.Warn[i, j] > 0 || W.Dist[i, j] > 1e8) continue; double x = World.Pos(i), y = World.Pos(j), ds = Math.Sqrt((x - P.X) * (x - P.X) + (y - P.Y) * (y - P.Y)); if (ds < 9) continue; if (St.Goal == Goal.Zone && Math.Sqrt(x * x + y * y) > ZoneR - 3.5) continue; if (Foes.Any(u => new V3(u.P.X - x, u.P.Y - y, 0).Len < 2.2)) continue; double s = _r.D() * 6 - Math.Abs(ds - (k == Foe.Sniper ? 30 : 20)) * 0.3; if (W.Sees(new V3(x, y, z + 1.5), Eye)) s -= k == Foe.Sniper ? -4 : 7; if (k == Foe.Sniper && z >= 0.9) s += 7; if (s > bs) { bs = s; best = new V3(x, y, z); }
+                int i = _r.Int(World.N), j = _r.Int(World.N); double z = W.To[i, j]; if (z <= World.Void || z > (k == Foe.Sniper ? 2.6 : 2.2) || W.Warn[i, j] > 0 || W.Dist[i, j] > 1e8) continue; double x = World.Pos(i), y = World.Pos(j), ds = Math.Sqrt((x - P.X) * (x - P.X) + (y - P.Y) * (y - P.Y)); if (ds < 9 || Multi && (At(Nearest(new V3(x, y, z))) - new V3(x, y, z)).Flat < 9) continue; if (St.Goal == Goal.Zone && Math.Sqrt(x * x + y * y) > ZoneR - 3.5) continue; if (Foes.Any(u => new V3(u.P.X - x, u.P.Y - y, 0).Len < 2.2)) continue; double s = _r.D() * 6 - Math.Abs(ds - (k == Foe.Sniper ? 30 : 20)) * 0.3; if (W.Sees(new V3(x, y, z + 1.5), Eye)) s -= k == Foe.Sniper ? -4 : 7; if (k == Foe.Sniper && z >= 0.9) s += 7; if (s > bs) { bs = s; best = new V3(x, y, z); }
             }
-            if (bs < -1e8) { _queue.Enqueue(k); return; } var q = new Unit { Id = ++_id, Kind = k, Def = d, P = best, T = k == Foe.Echo ? 2.2 : 0.9, Yaw = Math.Atan2(P.X - best.X, P.Y - best.Y), Side = _r.Hit(0.5) ? 1 : -1, Cd = 0.8 + _r.D() }; q.Hp = q.Max = d.Hp * (k == Foe.Echo ? (Diff == 0 ? 0.7 : Diff == 1 ? 1 : 1.3) : Diff == 2 ? 1.12 : 1) * (St.Goal == Goal.Endless ? 1 + 0.05 * WaveN : 1); if (k == Foe.Drone) q.P.Z += 3; if (k == Foe.Echo) { q.P = new V3(0, 0, W.ToAt(0, 0)); q.Yaw = Math.Atan2(P.X, P.Y); Echo = q; q.Gun = Fav(0); q.DashCd = 2; q.NadeCd = 6; SayL("안녕.", "Hello.", 1); SayL("네가 걷는 법을 배웠어.", "I learned to walk from you.", 1); } Foes.Add(q); Cue("spawn", q.P, 0, (int)k);
+            if (bs < -1e8) { _queue.Enqueue(k); Use(Local); return; } var q = new Unit { Id = ++_id, Kind = k, Def = d, P = best, T = k == Foe.Echo ? 2.2 : 0.9, Yaw = Math.Atan2(P.X - best.X, P.Y - best.Y), Side = _r.Hit(0.5) ? 1 : -1, Cd = 0.8 + _r.D() }; q.Hp = q.Max = d.Hp * (k == Foe.Echo ? (Diff == 0 ? 0.7 : Diff == 1 ? 1 : 1.3) : Diff == 2 ? 1.12 : 1) * (St.Goal == Goal.Endless ? 1 + 0.05 * WaveN : 1); if (k == Foe.Drone) q.P.Z += 3; if (k == Foe.Echo) { q.P = new V3(0, 0, W.ToAt(0, 0)); q.Yaw = Math.Atan2(P.X, P.Y); Echo = q; q.Gun = Fav(0); q.DashCd = 2; q.NadeCd = 6; SayL("안녕.", "Hello.", 1); SayL("너한테 걷는 법을 배웠어.", "I learned to walk from you.", 1); } Foes.Add(q); Cue("spawn", q.P, 0, (int)k); Use(Local);
         }
         /// <summary>가장 많이 쓴 총 (n 번째)</summary>
         int Fav(int n) { var g = new double[5]; for (int i = 0; i < 5; i++) g[i] = (Past.Gun[i] * 0.5 + Me.Gun[i]) / (Def.Guns[i].Rpm / 200) + (i == 3 ? 0.02 : i == 2 ? 0.01 : 0); return Enumerable.Range(0, 5).OrderByDescending(i => g[i]).ElementAt(n); }
@@ -269,9 +275,9 @@ namespace NowPlay
         }
         void EchoShift(Unit u)
         {
-            u.Phase++; u.Safe = true; u.T = 3; u.S = St2.Move; u.Boost = 0; Cue("echoshift", u.Mid, u.Phase); Shots.Clear(); u.Gun = Fav(u.Phase == 1 ? 1 : 0); SetMap(u.Phase == 1 ? "throne2" : "throne3", false); if (W.ToAt(u.P.X, u.P.Y) <= World.Void || W.ToAt(u.P.X, u.P.Y) > 2.6) { V3 n = Near(-P); u.P = new V3(n.X, n.Y, Math.Max(u.P.Z, n.Z)); Cue("warp", u.P); } Refill(); if (u.Phase == 1) { SayL("이 총도 네가 좋아했지.", "You liked this gun too.", 1); Queue("R3 G1"); } else { SayL("나는 너야. 이제 너는 없어도 돼.", "I am you. You are not needed any more.", 1); Queue("R3 D2"); }
+            u.Phase++; u.Safe = true; u.T = 3; u.S = St2.Move; u.Boost = 0; Cue("echoshift", u.Mid, u.Phase); Shots.Clear(); u.Gun = Fav(u.Phase == 1 ? 1 : 0); SetMap(u.Phase == 1 ? "throne2" : "throne3", false); if (W.ToAt(u.P.X, u.P.Y) <= World.Void || W.ToAt(u.P.X, u.P.Y) > 2.6) { V3 n = Near(-P); u.P = new V3(n.X, n.Y, Math.Max(u.P.Z, n.Z)); Cue("warp", u.P); } Refill(); if (u.Phase == 1) { SayL("이 총도 좋아했잖아.", "You liked this gun too.", 1); Queue("R3 G1"); } else { SayL("내가 곧 너야. 이제 너는 필요 없어.", "I am you. You are not needed any more.", 1); Queue("R3 D2"); }
         }
-        void EchoDown(Unit u) { Echo = null; Ending = true; _queue.Clear(); foreach (var o in Foes) if (o != u && o.Hp > 0) { Cue("kill", o.Mid, 0, (int)o.Kind); o.Hp = 0; } Shots.Clear(); Phase = "exit"; PhaseT = 0; Score += (int)(Math.Max(0, St.Par * 1.5 - Time) * 10) + (int)Math.Max(0, 1500 - Taken * 5); Says.Clear(); Now = null; SayL("플레이어 수를 다시 셉니다… 1명.", "Recounting players… 1."); SayL("가운데 빛이 출구입니다. 나가면 이 안에는 아무도 없습니다.", "The light in the centre is the exit. When you leave, no one is inside."); SetMap("throne", false); Cue("won", P); }
+        void EchoDown(Unit u) { Echo = null; Ending = true; _queue.Clear(); foreach (var o in Foes) if (o != u && o.Hp > 0) { Cue("kill", o.Mid, 0, (int)o.Kind); o.Hp = 0; } Shots.Clear(); Phase = "exit"; PhaseT = 0; Score += (int)(Math.Max(0, St.Par * 1.5 - Time) * 10) + (int)Math.Max(0, 1500 - Taken * 5); Says.Clear(); Now = null; SayL("플레이어 수를 다시 확인합니다… 1명.", "Recounting players… 1."); SayL("중앙의 빛이 출구입니다. 당신이 나가면 이곳에는 아무도 남지 않습니다.", "The light in the centre is the exit. When you leave, no one is inside."); SetMap("throne", false); Cue("won", P); }
     }
     // St 라는 이름이 스테이지와 겹쳐 짧은 별명
     internal static class St2 { public const St Spawn = NowPlay.St.Spawn, Move = NowPlay.St.Move, Wind = NowPlay.St.Wind, Act = NowPlay.St.Act, Stun = NowPlay.St.Stun; }

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    TinpNow : TINP 프리퀄 1인칭 슈팅 (Direct3D 11 · 합성 소리)
+    ShootNow : TINP 프리퀄 1인칭 슈팅 (Direct3D 11 · 합성 소리)
     .NET Framework 4.8 (Windows 10/11 기본 내장) → 런타임 설치 없이 실행.  빌드: dotnet build -c Release
   -->
   <PropertyGroup>
@@ -9,16 +9,16 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <AssemblyName>TinpNow</AssemblyName>
-    <RootNamespace>TinpNow</RootNamespace>
+    <AssemblyName>ShootNow</AssemblyName>
+    <RootNamespace>ShootNow</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
-    <Version>1.0.0</Version>
-    <Product>TinpNow</Product>
+    <Version>1.1.0</Version>
+    <Product>ShootNow</Product>
     <Company>NAMU.LABS</Company>
-    <AssemblyTitle>TinpNow</AssemblyTitle>
+    <AssemblyTitle>ShootNow</AssemblyTitle>
     <Description>A first-person shooter set when one player was left</Description>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
