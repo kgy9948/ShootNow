@@ -95,7 +95,7 @@ static class Tests
 
     static void OldNames()
     {
-        string d = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "shootnow-test-" + Guid.NewGuid().ToString("N")), a = System.IO.Path.Combine(d, "TinpNow"), b = System.IO.Path.Combine(d, "ShootNow"); System.IO.Directory.CreateDirectory(a); try
+        string d = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "justshoot-test-" + Guid.NewGuid().ToString("N")), a = System.IO.Path.Combine(d, "TinpNow"), b = System.IO.Path.Combine(d, "JustShoot"); System.IO.Directory.CreateDirectory(a); try
         {
             Check("옛 저장 파일이 없으면 아무것도 안 함", OldData.Copy(a, b) == 0 && OldData.Copy(d + "x", b) == 0); System.IO.File.WriteAllText(a + "/settings.json", "{\"diff\":2}"); System.IO.File.WriteAllText(a + "/records.json", "{}"); Check("옛 설정 · 기록을 새 이름으로 복사", OldData.Copy(a, b) == 2 && System.IO.File.ReadAllText(b + "/settings.json") == "{\"diff\":2}" && System.IO.File.Exists(a + "/records.json"));
             System.IO.File.WriteAllText(b + "/settings.json", "new"); System.IO.File.Delete(b + "/records.json"); Check("새 저장이 있으면 덮어쓰지 않음", OldData.Copy(a, b) == 0 && System.IO.File.ReadAllText(b + "/settings.json") == "new" && !System.IO.File.Exists(b + "/records.json"));

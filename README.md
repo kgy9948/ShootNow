@@ -1,11 +1,13 @@
-# ShootNow
+# JustShoot
+
+(옛 이름: ShootNow · Formerly ShootNow)
 
 **하늘 도시 테세라를 되찾아라.** — 총 40종과 근접 무기 20종으로 싸우는 1인칭 슈팅
 **Take back the sky city of Tessera.** — A first-person shooter for Windows with 40 guns and 20 melee weapons.
 
-**[🌐 웹사이트 · Website](https://kgy9948.github.io/ShootNow/)** · [다운로드 · Download](../../releases/latest)
+**[🌐 웹사이트 · Website](https://kgy9948.github.io/JustShoot/)** · [다운로드 · Download](../../releases/latest)
 
-![ShootNow](docs/img/main-dark.png)
+![JustShoot](docs/img/main-dark.png)
 
 도시를 지키던 수호기가 사람을 내쫓았습니다. 탈환대가 되어 관제사 하린과 함께 다섯 챕터를 돌파하고, 당신의 전투 습관을 복제한 **미라주**와 맞서세요.
 The wardens that protected the city have driven everyone out. Join the retake team, clear five chapters and face **MIRAGE**, the machine that copies your habits.
@@ -46,7 +48,7 @@ The wardens that protected the city have driven everyone out. Join the retake te
 
 ## 빌드와 시험 · Build and test
 ```
-dotnet build ShootNow.csproj -c Release
+dotnet build JustShoot.csproj -c Release
 bash t.sh            # 규칙 시험 · rule tests
 bash t.sh 9          # + 자동 플레이어로 모든 챕터를 난이도별 9판 · bot soak
 bash go.sh           # 보이지 않는 데스크톱에서 실제 창을 자동 조작 · drive the real window on a hidden desktop

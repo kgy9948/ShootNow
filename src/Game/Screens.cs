@@ -8,7 +8,7 @@ namespace NowPlay
 {
     internal sealed partial class Screens : Menu
     {
-        readonly Play _h; int _rec; string _tab = "story"; double _type; public Screens(Play h, Draw2D g) : base(h, g) { _h = h; } protected override string Site => "https://kgy9948.github.io/ShootNow/"; protected override void ClearAll() => Store.Clear(); protected override string Hello => T("움직이는 타일로 지은 하늘 도시 테세라를 되찾는 1인칭 슈팅 게임입니다.", "A first-person shooter about taking back Tessera, a sky city built from moving tiles."); protected override bool Row => Page == "offer";
+        readonly Play _h; int _rec; string _tab = "story"; double _type; public Screens(Play h, Draw2D g) : base(h, g) { _h = h; } protected override string Site => "https://kgy9948.github.io/JustShoot/"; protected override void ClearAll() => Store.Clear(); protected override string Hello => T("움직이는 타일로 지은 하늘 도시 테세라를 되찾는 1인칭 슈팅 게임입니다.", "A first-person shooter about taking back Tessera, a sky city built from moving tiles."); protected override bool Row => Page == "offer";
         static readonly string[] DiffK = { "쉬움", "보통", "어려움" }, DiffE = { "Easy", "Normal", "Hard" }; public static string Diff(int d) => T(DiffK[d], DiffE[d]); int D => (int)Mth.Clamp(Kit.GetNum("diff", 1), 0, 2);
         static readonly string[] Dn = { "0", "1", "2" }; void DiffRow() => Choice("diff", T("난이도", "Difficulty"), Diff(D), () => Kit.Set("diff", (D + 2) % 3), () => Kit.Set("diff", (D + 1) % 3)); static string Tm(double t) => (int)t / 60 + ":" + ((int)t % 60).ToString("00");
         protected override void DrawPage()

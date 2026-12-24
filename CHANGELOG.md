@@ -1,5 +1,15 @@
 # 바뀐 점 · Changelog
 
+## 1.4.0 (2026-12-25) — 새 이름 JustShoot (옛 이름 ShootNow) · New name: JustShoot (formerly ShootNow)
+- **이름이 JustShoot 으로 바뀌었습니다** (옛 이름 ShootNow). 설정과 기록은 그대로 이어집니다. 업데이트하면 바로 가기 이름도 함께 바뀝니다
+- 새 아이콘과 새 시작 애니메이션, 새 포인트 색
+- **업데이트한 뒤 다시 켜기** (설정 › 기타): 끄면 새 버전으로 바꾸기만 하고 게임을 다시 열지 않습니다
+
+---
+- **The game is now called JustShoot** (formerly ShootNow). Your settings and records carry over, and the shortcuts are renamed when you update
+- New icon, new startup animation and a new accent colour
+- **Reopen after updating** (Settings › Other): when off, it only installs the new version and does not open the game again
+
 ## 1.3.0 (2026-12-23)
 - **총 40종**: 권총 · 기관단총 · 산탄총 · 돌격소총 · 경기관총 · 저격 · 특수(유탄 · 로켓 · 레일건 · 화염 · 플라스마 · 석궁)
 - **근접 무기 20종**: 맨주먹 · 너클 · 건틀릿 · 단검 · 장검 · 카타나 · 대검 · 도끼 · 망치 · 창 · 낫 · 채찍 · 전기톱 등. `8` 또는 `T`로 들고 왼쪽 클릭은 약공격, 오른쪽 클릭은 강공격
